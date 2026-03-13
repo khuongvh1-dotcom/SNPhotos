@@ -1,9 +1,12 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
+import type { ArgOf } from 'src/repositories/event.repository.js';
+import type { EmailImageAttachment, JobOf } from 'src/types.js';
 import { OnEvent, OnJob } from 'src/decorators.js';
 import { MapAlbumDto } from 'src/dtos/album.dto.js';
 import { mapAsset } from 'src/dtos/asset-response.dto.js';
 import { AuthDto } from 'src/dtos/auth.dto.js';
 import { SystemConfigSmtpDto } from 'src/dtos/config.dto.js';
+import { isAbsolute } from 'node:path';
 import {
   NotificationDeleteAllDto,
   NotificationDto,
@@ -22,10 +25,8 @@ import {
   QueueName,
 } from 'src/enum.js';
 import { EmailTemplate } from 'src/repositories/email.repository.js';
-import type { ArgOf } from 'src/repositories/event.repository.js';
-import { Resource } from 'src/resource-paths.js';
 import { BaseService } from 'src/services/base.service.js';
-import type { EmailImageAttachment, JobOf } from 'src/types.js';
+import { StorageService } from 'src/services/storage.service.js';
 import { getFilenameExtension } from 'src/utils/file.js';
 import { getExternalDomain } from 'src/utils/misc.js';
 import { isEqualObject } from 'src/utils/object.js';
@@ -45,16 +46,11 @@ export class NotificationService extends BaseService {
     await this.notificationRepository.updateAll(dto.ids, {
       readAt: dto.readAt,
     });
-    this.resourceRepository.send({ userIds: [auth.user.id], changed: [Resource.notifications()] });
   }
 
   async deleteAll(auth: AuthDto, dto: NotificationDeleteAllDto) {
     await this.requireAccess({ auth, ids: dto.ids, permission: Permission.NotificationDelete });
     await this.notificationRepository.deleteAll(dto.ids);
-    this.resourceRepository.send({
-      userIds: [auth.user.id],
-      deleted: dto.ids.map((id) => Resource.notification({ id })),
-    });
   }
 
   async get(auth: AuthDto, id: string) {
@@ -71,14 +67,12 @@ export class NotificationService extends BaseService {
     const item = await this.notificationRepository.update(id, {
       readAt: dto.readAt,
     });
-    this.resourceRepository.send({ userIds: [auth.user.id], changed: [Resource.notification({ id })] });
     return mapNotification(item);
   }
 
   async delete(auth: AuthDto, id: string) {
     await this.requireAccess({ auth, ids: [id], permission: Permission.NotificationDelete });
     await this.notificationRepository.delete(id);
-    this.resourceRepository.send({ userIds: [auth.user.id], deleted: [Resource.notification({ id })] });
   }
 
   @OnJob({ name: JobName.NotificationsCleanup, queue: QueueName.BackgroundTask })
@@ -491,11 +485,20 @@ export class NotificationService extends BaseService {
       return;
     }
 
-    return {
-      filename: `album-thumbnail${getFilenameExtension(albumThumbnailFiles[0].path)}`,
-      path: albumThumbnailFiles[0].path,
-      cid: 'album-thumbnail',
-    };
+    const filePath = albumThumbnailFiles[0].path;
+    const filename = `album-thumbnail${getFilenameExtension(filePath)}`;
+
+    if (!isAbsolute(filePath)) {
+      const backend = StorageService.resolveBackendForKey(filePath);
+      const { stream } = await backend.get(filePath);
+      const chunks: Buffer[] = [];
+      for await (const chunk of stream) {
+        chunks.push(Buffer.from(chunk));
+      }
+      return { filename, cid: 'album-thumbnail', content: Buffer.concat(chunks) };
+    }
+
+    return { filename, cid: 'album-thumbnail', path: filePath };
   }
 
   private async sendAlbumLocalNotification(
