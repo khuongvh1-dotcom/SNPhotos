@@ -1,10 +1,9 @@
 import { schemaDiff, schemaFromCode, schemaFromDatabase } from '@immich/sql-tools';
 import { Injectable } from '@nestjs/common';
 import AsyncLock from 'async-lock';
-import { IsolationLevel, Kysely, sql } from 'kysely';
-import { FileMigrationProvider, Migrator } from 'kysely/migration';
+import { Kysely, sql } from 'kysely';
+import { Migrator } from 'kysely/migration';
 import { InjectKysely } from 'nestjs-kysely';
-import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { diff } from 'semver';
 import z from 'zod';
@@ -18,11 +17,11 @@ import {
   VECTOR_VERSION_RANGE,
   serverVersion,
 } from 'src/constants.js';
-import { TransactionHandle } from 'src/database.js';
 import { GenerateSql } from 'src/decorators.js';
 import { DatabaseExtension, DatabaseLock, VectorIndex } from 'src/enum.js';
 import { ConfigRepository } from 'src/repositories/config.repository.js';
 import { LoggingRepository } from 'src/repositories/logging.repository.js';
+import { CompositeMigrationProvider } from 'src/schema/composite-migration-provider.js';
 import { immich_uuid_v7 } from 'src/schema/functions.js';
 // eslint-disable-next-line import-x/no-duplicates
 import 'src/schema/index.js'; // make sure all schema definitions are imported for schemaFromCode
@@ -315,7 +314,7 @@ export class DatabaseRepository {
         .int()
         .min(1)
         .max(2 ** 16)
-        .validate(dimSize)
+        .safeParse(dimSize).success
     ) {
       this.logger.warn(`Could not retrieve dimension size of column '${column}' in table '${table}', assuming 512`);
       return 512;
@@ -329,7 +328,7 @@ export class DatabaseRepository {
         .int()
         .min(1)
         .max(2 ** 16)
-        .validate(dimSize)
+        .safeParse(dimSize).success
     ) {
       throw new Error(`Invalid CLIP dimension size: ${dimSize}`);
     }
@@ -487,10 +486,6 @@ export class DatabaseRepository {
     await this.asyncLock.acquire(DatabaseLock[lock], () => {});
   }
 
-  async transaction(isolationLevel: IsolationLevel) {
-    return new TransactionHandle(await this.db.startTransaction().setIsolationLevel(isolationLevel).execute());
-  }
-
   private async acquireLock(lock: DatabaseLock, connection: Kysely<DB>): Promise<void> {
     await sql`SELECT pg_advisory_lock(${lock})`.execute(connection);
   }
@@ -510,14 +505,12 @@ export class DatabaseRepository {
     return new Migrator({
       db: this.db,
       migrationLockTableName: 'kysely_migrations_lock',
-      allowUnorderedMigrations: this.configRepository.isDev(),
+      allowUnorderedMigrations: true,
       migrationTableName: 'kysely_migrations',
-      provider: new FileMigrationProvider({
-        fs: { readdir },
-        path: { join },
-        import: (filePath) => import(filePath),
-        migrationFolder: join(import.meta.dirname, '..', 'schema/migrations'),
-      }),
+      provider: new CompositeMigrationProvider([
+        join(import.meta.dirname, '..', 'schema/migrations'),
+        join(import.meta.dirname, '..', 'schema/migrations-gallery'),
+      ]),
     });
   }
 }
