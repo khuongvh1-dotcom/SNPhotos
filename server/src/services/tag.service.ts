@@ -13,7 +13,7 @@ import {
   mapTag,
 } from 'src/dtos/tag.dto.js';
 import { JobName, JobStatus, Permission, QueueName } from 'src/enum.js';
-import { Resource } from 'src/resource-paths.js';
+import { checkAssetEditAccess } from 'src/gallery/utils/access-grants.js';
 import { TagAssetTable } from 'src/schema/tables/tag-asset.table.js';
 import { BaseService } from 'src/services/base.service.js';
 import { addAssets, removeAssets } from 'src/utils/asset.util.js';
@@ -53,7 +53,6 @@ export class TagService extends BaseService {
 
     const { color } = dto;
     const tag = await this.tagRepository.create({ userId, value, color, parentId: parent?.id });
-    this.resourceRepository.send({ userIds: [userId], changed: [Resource.tags()] });
 
     return mapTag(tag);
   }
@@ -76,17 +75,11 @@ export class TagService extends BaseService {
     const assetIds = value === existing.value ? [] : await this.tagRepository.getAssetIdsByTagId(id);
     const tag = await this.tagRepository.update(id, { value, color });
     await this.syncAssetTags(assetIds);
-    this.resourceRepository.send({ userIds: [auth.user.id], changed: [Resource.tag({ id })] });
-
     return mapTag(tag);
   }
 
   async upsert(auth: AuthDto, dto: TagUpsertDto) {
     const tags = await upsertTags(this.tagRepository, { userId: auth.user.id, tags: dto.tags });
-    if (tags.length > 0) {
-      this.resourceRepository.send({ userIds: [auth.user.id], changed: [Resource.tags()] });
-    }
-
     return tags.map((tag) => mapTag(tag));
   }
 
@@ -96,13 +89,12 @@ export class TagService extends BaseService {
     const assetIds = await this.tagRepository.getAssetIdsByTagId(id);
     await this.tagRepository.delete(id);
     await this.syncAssetTags(assetIds);
-    this.resourceRepository.send({ userIds: [auth.user.id], deleted: [Resource.tag({ id })] });
   }
 
   async bulkTagAssets(auth: AuthDto, dto: TagBulkAssetsDto): Promise<TagBulkAssetsResponseDto> {
     const [tagIds, assetIds] = await Promise.all([
       this.checkAccess({ auth, permission: Permission.TagAsset, ids: dto.tagIds }),
-      this.checkAccess({ auth, permission: Permission.AssetUpdate, ids: dto.assetIds }),
+      checkAssetEditAccess(this.accessRepository, { auth, ids: dto.assetIds }),
     ]);
 
     const items: Insertable<TagAssetTable>[] = [];
@@ -118,10 +110,6 @@ export class TagService extends BaseService {
       await this.eventRepository.emit('AssetTag', { assetId, userId: auth.user.id });
     }
 
-    if (results.length > 0) {
-      this.resourceRepository.send({ userIds: [auth.user.id], changed: [Resource.tags()] });
-    }
-
     return { count: results.length };
   }
 
@@ -131,9 +119,7 @@ export class TagService extends BaseService {
     const results = await addAssets(
       auth,
       { access: this.accessRepository, bulk: this.tagRepository },
-      // Gallery: owner-only — see the note in memory.service.ts. AssetUpdate admits space editors
-      // in this fork, which would let an editor tag another member's asset.
-      { parentId: id, assetIds: dto.ids, ownerOnly: true },
+      { parentId: id, assetIds: dto.ids, permission: Permission.AssetUpdate },
     );
 
     for (const { id: assetId, success } of results) {
@@ -143,10 +129,6 @@ export class TagService extends BaseService {
 
       await this.updateTags(assetId);
       await this.eventRepository.emit('AssetTag', { assetId, userId: auth.user.id });
-    }
-
-    if (results.some(({ success }) => success)) {
-      this.resourceRepository.send({ userIds: [auth.user.id], changed: [Resource.tag({ id })] });
     }
 
     return results;
@@ -168,10 +150,6 @@ export class TagService extends BaseService {
 
       await this.updateTags(assetId);
       await this.eventRepository.emit('AssetUntag', { assetId });
-    }
-
-    if (results.some(({ success }) => success)) {
-      this.resourceRepository.send({ userIds: [auth.user.id], changed: [Resource.tag({ id })] });
     }
 
     return results;
