@@ -1,11 +1,6 @@
 <script lang="ts">
   import ActionMenuItem from '#lib/components/ActionMenuItem.svelte';
   import LoadingDots from '#lib/components/LoadingDots.svelte';
-  import ArchiveAction from '#lib/components/asset-viewer/actions/ArchiveAction.svelte';
-  import DeleteAction from '#lib/components/asset-viewer/actions/DeleteAction.svelte';
-  import RestoreAction from '#lib/components/asset-viewer/actions/RestoreAction.svelte';
-  import SetVisibilityAction from '#lib/components/asset-viewer/actions/SetVisibilityAction.svelte';
-  import type { OnAction, PreAction } from '#lib/components/asset-viewer/actions/action.ts';
   import ButtonContextMenu from '#lib/components/shared-components/context-menu/ButtonContextMenu.svelte';
   import { getSpatialSceneActions } from '#lib/gallery/spatial/spatial-scene.svelte.ts';
   import { viewerAlbumId } from '#lib/gallery/stack/album-stack-strip.ts';
@@ -19,12 +14,9 @@
   import { getPersonAssetActions } from '#lib/services/person.service.ts';
   import { getStackActions } from '#lib/services/stack.service.ts';
   import { getSharedLink, withoutIcons } from '#lib/utils.ts';
-  import type { OnUndoDelete } from '#lib/utils/actions.ts';
   import { canEditAsset } from '#lib/utils/asset-editability.ts';
-  import { toTimelineAsset } from '#lib/utils/timeline-util.ts';
   import {
     AssetTypeEnum,
-    AssetVisibility,
     type AlbumResponseDto,
     type AssetResponseDto,
     type PersonResponseDto,
@@ -39,9 +31,6 @@
     album?: AlbumResponseDto;
     person?: PersonResponseDto | null;
     stack?: StackResponseDto;
-    preAction: PreAction;
-    onAction: OnAction;
-    onUndoDelete?: OnUndoDelete;
     onClose?: () => void;
     isPlayingOriginalVideo: boolean;
     setPlayOriginalVideo: (value: boolean) => void;
@@ -52,9 +41,6 @@
     album,
     person = null,
     stack,
-    preAction,
-    onAction,
-    onUndoDelete = undefined,
     onClose,
     isPlayingOriginalVideo = false,
     setPlayOriginalVideo,
@@ -62,7 +48,6 @@
 
   const { space } = $derived.by(getViewerSpace());
   const isOwner = $derived(authManager.authenticated && asset.ownerId === authManager.user.id);
-  const isLocked = $derived(asset.visibility === AssetVisibility.Locked);
   // #734: a space Owner/Editor may edit a member's asset. Server-authoritative via `asset.canEdit`
   // on a single-asset read; falls back to ownership otherwise (see `canEditAsset`).
   const isEditable = $derived(
@@ -140,10 +125,8 @@
 
     <ActionButton action={Actions.RotateRight} />
     <ActionButton action={Actions.Edit} />
-
-    {#if isOwner}
-      <DeleteAction {asset} {onAction} {preAction} {onUndoDelete} />
-    {/if}
+    <ActionButton action={Actions.Trash} />
+    <ActionButton action={Actions.PermanentlyDelete} />
 
     {#if !sharedLink}
       <ButtonContextMenu direction="left" align="top-right" color="secondary" title={$t('more')} icon={mdiDotsVertical}>
@@ -153,10 +136,7 @@
         <ActionMenuItem action={Actions.DownloadOriginal} />
         <ActionMenuItem action={Actions.RotateLeft} />
         <ActionMenuItem action={Actions.Rotate180} />
-
-        {#if !isLocked && asset.isTrashed}
-          <RestoreAction {asset} {onAction} />
-        {/if}
+        <ActionMenuItem action={Actions.Restore} />
 
         <ActionMenuItem action={Actions.AddToAlbum} />
         <ActionMenuItem action={Actions.RemoveFromAlbum} />
@@ -177,16 +157,12 @@
         {/if}
 
         <ActionMenuItem action={Actions.SetProfilePicture} />
-
-        {#if isOwner && !isLocked}
-          <ArchiveAction {asset} {onAction} {preAction} />
-        {/if}
+        <ActionMenuItem action={Actions.Archive} />
+        <ActionMenuItem action={Actions.Unarchive} />
         <ActionMenuItem action={Actions.ViewInTimeline} />
         <ActionMenuItem action={Actions.ViewSimilar} />
-
-        {#if !asset.isTrashed && isOwner}
-          <SetVisibilityAction asset={toTimelineAsset(asset)} {onAction} {preAction} />
-        {/if}
+        <ActionMenuItem action={Actions.Lock} />
+        <ActionMenuItem action={Actions.Unlock} />
 
         <ActionMenuItem action={PlayOriginalVideo} />
 
