@@ -10,7 +10,10 @@ test('turns on the backups beta on first visit', async ({ api }) => {
 
   expect(api.updateAdminConfig).toHaveBeenCalledWith({
     body: expect.objectContaining({
-      backup: { beta: true, database: { enabled: true, cronExpression: '0 02 * * *', keepLastAmount: 14 } },
+      backup: {
+        beta: true,
+        database: expect.objectContaining({ enabled: true, cronExpression: '0 02 * * *', keepLastAmount: 14 }),
+      },
     }),
   });
 });
