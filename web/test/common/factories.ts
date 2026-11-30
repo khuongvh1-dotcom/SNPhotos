@@ -24,7 +24,6 @@ import {
   type AssetOcrResponseDto,
   type AssetResponseDto,
   type AuthStatusResponseDto,
-  type ClusterGroupRequestResponseDto,
   type IntegrityReportResponseDto,
   type LibraryResponseDto,
   type MemoryResponseDto,
@@ -440,16 +439,6 @@ const partner = (overrides: Partial<PartnerResponseDto> = {}): PartnerResponseDt
   };
 };
 
-const clusterGroupRequest = (
-  overrides: Partial<ClusterGroupRequestResponseDto> = {},
-): ClusterGroupRequestResponseDto => ({
-  id: crypto.randomUUID(),
-  clusterGroupId: crypto.randomUUID(),
-  userId: crypto.randomUUID(),
-  createdAt: new Date().toISOString(),
-  ...overrides,
-});
-
 const authStatus = (overrides: Partial<AuthStatusResponseDto> = {}): AuthStatusResponseDto => ({
   pinCode: false,
   password: true,
@@ -721,7 +710,6 @@ export const factory = {
   pluginMethod,
   queue,
   partner,
-  clusterGroupRequest,
   authStatus,
   license,
   assetEdit,

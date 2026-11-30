@@ -1,8 +1,10 @@
 <script lang="ts">
-  import { createQuery, executeMutation } from '#lib/queries/client.ts';
+  import { notifyTagAssets } from '#lib/gallery/utils/tag-assets-result.ts';
+  import { executeMutation, queryClient } from '#lib/queries/client.ts';
   import { bulkTagAssetsMutation, getAllTagsQuery, upsertTagsMutation } from '#lib/queries/tag.query.ts';
   import { FormModal, toastManager } from '@immich/ui';
   import { mdiTag } from '@mdi/js';
+  import { createQuery } from '@tanstack/svelte-query';
   import { t } from 'svelte-i18n';
   import { SvelteSet } from 'svelte/reactivity';
   import Combobox, { type ComboBoxOption } from '../components/shared-components/Combobox.svelte';
@@ -15,7 +17,7 @@
 
   let { onClose, assetIds }: Props = $props();
 
-  const query = createQuery(getAllTagsQuery);
+  const query = createQuery(getAllTagsQuery, () => queryClient);
   const allTags = $derived(query.data ?? []);
   let tagMap = $derived(Object.fromEntries(allTags.map((tag) => [tag.id, tag])));
   let selectedIds = new SvelteSet<string>();
@@ -28,8 +30,8 @@
     }
 
     await executeMutation(bulkTagAssetsMutation, [{ tagBulkAssetsDto: { assetIds, tagIds: [...selectedIds] } }], {
-      onSuccess: ({ count }) => {
-        toastManager.primary($t('tagged_assets', { values: { count } }));
+      onSuccess: (response) => {
+        notifyTagAssets($t, assetIds, response);
         onClose(true);
       },
     });
