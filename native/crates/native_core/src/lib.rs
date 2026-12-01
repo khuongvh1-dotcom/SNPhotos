@@ -7,6 +7,8 @@ pub mod convert;
 #[cfg(feature = "server")]
 mod gain;
 #[cfg(feature = "server")]
+pub mod gallery;
+#[cfg(feature = "server")]
 pub mod image;
 #[cfg(feature = "server")]
 pub mod io;
