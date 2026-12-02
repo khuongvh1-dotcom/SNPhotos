@@ -27,8 +27,12 @@ workflows:
           fi
           rust_version="$(awk -F '"' '/^channel = / { print $2 }' native/crates/native_core_ffi/rust-toolchain.toml)"
           rustup toolchain install "$rust_version" --profile minimal --target aarch64-apple-ios
-          rustup default "$rust_version"
-          echo "RUSTUP_TOOLCHAIN=$rust_version" >> "$CM_ENV"
+          rust_bin="$(dirname "$(rustup which --toolchain "$rust_version" cargo)")"
+          rustup_bin="$(dirname "$(command -v rustup)")"
+          {
+            echo "RUSTUP_TOOLCHAIN=$rust_version"
+            echo "SNPHOTOS_RUST_PATH=$rust_bin:$rustup_bin"
+          } >> "$CM_ENV"
           flutter config --no-enable-swift-package-manager
           for config in mise.toml mobile/mise.toml native/mise.toml; do
             mise trust "$config"
@@ -65,7 +69,9 @@ workflows:
       - name: Generate SDK, Dart, Swift and native bindings
         script: |
           set -euo pipefail
+          export PATH="$SNPHOTOS_RUST_PATH:$PATH"
           export LIBCLANG_PATH="$(xcode-select -p)/Toolchains/XcodeDefault.xctoolchain/usr/lib"
+          mise exec -- cargo --version
           mise run //mobile:install:ci
           mise run //mobile:codegen
       - name: Apply provisioning profiles
@@ -75,6 +81,7 @@ workflows:
       - name: Build full SNPhotos iOS IPA
         script: |
           set -euo pipefail
+          export PATH="$SNPHOTOS_RUST_PATH:$PATH"
           cd mobile
           flutter build ipa --release --no-pub --target lib/main.dart \
             --build-number="$BUILD_NUMBER" \
