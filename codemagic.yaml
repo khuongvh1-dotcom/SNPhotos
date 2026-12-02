@@ -1,0 +1,99 @@
+workflows:
+  snphotos-ios-staging:
+    name: SNPhotos iOS Staging (Ad Hoc)
+    instance_type: mac_mini_m2
+    max_build_duration: 120
+    environment:
+      flutter: 3.47.2
+      xcode: '26.2'
+      cocoapods: default
+      ios_signing:
+        distribution_type: ad_hoc
+        bundle_identifier: staging.com.songngocict.snphotos
+      vars:
+        SNPHOTOS_BUNDLE_ID: staging.com.songngocict.snphotos
+        SNPHOTOS_APP_GROUP: group.staging.com.songngocict.snphotos
+        SNPHOTOS_APPLE_TEAM_ID: R8L4PY2MZ5
+        SNPHOTOS_SERVER_URL: https://staging.snphotos.songngocict.com
+        SNPHOTOS_AUTH_ORIGIN: https://auth-staging.songngocict.com
+        MISE_ENABLE_TOOLS: 'node,pnpm,java,npm:@openapitools/openapi-generator-cli'
+    scripts:
+      - name: Prepare native toolchain
+        script: |
+          set -euo pipefail
+          brew install mise gnu-sed coreutils imagemagick
+          if ! command -v rustup >/dev/null; then
+            brew install rustup
+          fi
+          rust_version="$(awk -F '"' '/^channel = / { print $2 }' native/crates/native_core_ffi/rust-toolchain.toml)"
+          rustup toolchain install "$rust_version" --profile minimal --target aarch64-apple-ios
+          rustup default "$rust_version"
+          echo "RUSTUP_TOOLCHAIN=$rust_version" >> "$CM_ENV"
+          flutter config --no-enable-swift-package-manager
+          for config in mise.toml mobile/mise.toml native/mise.toml; do
+            mise trust "$config"
+          done
+          mise install
+          mise exec -- pnpm --filter . install --frozen-lockfile
+      - name: Apply iOS staging branding and signing identifiers
+        script: |
+          set -euo pipefail
+          export PATH="$(brew --prefix gnu-sed)/libexec/gnubin:$(brew --prefix coreutils)/libexec/gnubin:$PATH"
+          source branding/scripts/apply-branding.sh
+          BUNDLE_ID="$SNPHOTOS_BUNDLE_ID"
+          SHARED_GROUP="$SNPHOTOS_APP_GROUP"
+          APPLE_TEAM_ID="$SNPHOTOS_APPLE_TEAM_ID"
+          BG_TASK_PREFIX="$BUNDLE_ID.background"
+          patch_i18n
+          patch_assets
+          patch_ios
+          /usr/libexec/PlistBuddy -c 'Set :CFBundleDisplayName SNPhotos Staging' mobile/ios/Runner/Info.plist
+          python3 - <<'PY'
+          import os
+          import plistlib
+          import re
+          from pathlib import Path
+
+          version = re.search(r"^version:\s*([^+\s]+)", Path("mobile/pubspec.yaml").read_text(), re.M)[1]
+          for target in ("Runner", "ShareExtension", "WidgetExtension"):
+              path = Path("mobile/ios") / target / "Info.plist"
+              info = plistlib.loads(path.read_bytes())
+              info["CFBundleShortVersionString"] = version
+              info["CFBundleVersion"] = os.environ["BUILD_NUMBER"]
+              path.write_bytes(plistlib.dumps(info, sort_keys=False))
+          PY
+      - name: Generate SDK, Dart, Swift and native bindings
+        script: |
+          set -euo pipefail
+          export LIBCLANG_PATH="$(xcode-select -p)/Toolchains/XcodeDefault.xctoolchain/usr/lib"
+          mise run //mobile:install:ci
+          mise run //mobile:codegen
+      - name: Apply provisioning profiles
+        script: |
+          set -euo pipefail
+          xcode-project use-profiles --project mobile/ios/Runner.xcodeproj --archive-method ad-hoc
+      - name: Build full SNPhotos iOS IPA
+        script: |
+          set -euo pipefail
+          cd mobile
+          flutter build ipa --release --no-pub --target lib/main.dart \
+            --build-number="$BUILD_NUMBER" \
+            --dart-define="SNPHOTOS_SERVER_URL=$SNPHOTOS_SERVER_URL" \
+            --dart-define="SNPHOTOS_AUTH_ORIGIN=$SNPHOTOS_AUTH_ORIGIN" \
+            --export-options-plist="$HOME/export_options.plist"
+      - name: Verify app and extensions in the signed IPA
+        script: |
+          set -euo pipefail
+          ipa=(mobile/build/ios/ipa/*.ipa)
+          test "${#ipa[@]}" -eq 1
+          unpacked="$(mktemp -d)"
+          unzip -q "${ipa[0]}" -d "$unpacked"
+          app=("$unpacked"/Payload/*.app)
+          for bundle in "${app[0]}" "${app[0]}"/PlugIns/ShareExtension.appex "${app[0]}"/PlugIns/WidgetExtension.appex; do
+            codesign --verify --strict "$bundle"
+            codesign -d --entitlements :- "$bundle" > "$unpacked/entitlements.plist"
+            /usr/libexec/PlistBuddy -c 'Print :com.apple.security.application-groups' \
+              "$unpacked/entitlements.plist" | grep -F "$SNPHOTOS_APP_GROUP"
+          done
+    artifacts:
+      - mobile/build/ios/ipa/*.ipa

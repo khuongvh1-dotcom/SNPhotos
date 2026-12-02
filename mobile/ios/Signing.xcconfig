@@ -20,10 +20,12 @@ IMMICH_BUNDLE_ID_PROD = app.alextran.immich
 // Root bundle identifier for the Debug and Profile configurations.
 // Build scheme suffixes (`.debug`/`.profile`) will be appended
 IMMICH_BUNDLE_ID_DEV = app.futo.immich
+IMMICH_BUNDLE_ID_DEBUG = $(IMMICH_BUNDLE_ID_DEV).debug
 
 // Root App Group identifier.
 // Build scheme suffixes (`.debug`/`.profile`) will be appended
 IMMICH_GROUP_ID = group.app.immich.share
+IMMICH_GROUP_ID_DEBUG = $(IMMICH_GROUP_ID).debug
 
 // Optional per-developer configuration override
 #include? "Signing.local.xcconfig"

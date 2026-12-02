@@ -78,6 +78,7 @@ APP_STORE_URL=$(jq -r '.mobile.app_store_url' "$CONFIG")
 PLAY_STORE_URL=$(jq -r '.mobile.play_store_url' "$CONFIG")
 
 # Email — public host that serves the brand logo + store badges in sent mail
+EMAIL_LOGO_URL=$(jq -r '.email.logo_url' "$CONFIG")
 EMAIL_ASSET_BASE_URL=$(jq -r '.email.asset_base_url' "$CONFIG")
 
 # Repository
@@ -243,6 +244,10 @@ patch_i18n() {
     ' "$locale_file" > "$tmp"
     chmod 644 "$tmp"
     mv "$tmp" "$locale_file"
+  done
+  # The inherited fork also names itself in translated prose and hand-written overrides.
+  for locale_file in "$i18n_dir"/*.json; do
+    sed -i "s/Noodle Gallery/${NAME}/g" "$locale_file"
   done
   echo "  Rebranded upstream-name leaks in non-English locales (translations preserved)"
 }
@@ -522,7 +527,7 @@ patch_emails() {
 
   # Shared layout — brand logo image + alt text
   if [[ -f "$layout" ]]; then
-    sed -i "s|https://immich\.app/img/immich-logo-inline-light\.png|${EMAIL_ASSET_BASE_URL}/immich-logo-inline-light.png|g" "$layout"
+    sed -i "s|https://immich\.app/img/immich-logo-inline-light\.png|${EMAIL_LOGO_URL}|g" "$layout"
     sed -i "s|alt=\"Immich\"|alt=\"${NAME}\"|g" "$layout"
     echo "  Patched immich.layout.tsx"
   fi
@@ -613,29 +618,25 @@ patch_assets() {
     fi
   }
 
-  # Favicons
-  copy_if_exists "$assets/favicon.ico" \
-    "$REPO_ROOT/web/static/favicon.ico" \
-    "$REPO_ROOT/docs/static/img/favicon.ico"
-
-  copy_if_exists "$assets/favicon.png" \
-    "$REPO_ROOT/web/static/favicon.png" \
-    "$REPO_ROOT/web/static/apple-icon-180.png" \
-    "$REPO_ROOT/docs/static/img/favicon.png"
-
-  # Sized favicons (generated from favicon.png if convert is available)
-  if command -v convert &>/dev/null && [[ -f "$assets/favicon.png" ]]; then
-    for size in 16 32 48 96 144; do
-      convert "$assets/favicon.png" -resize "${size}x${size}" \
-        "$REPO_ROOT/web/static/favicon-${size}.png"
-    done
-    echo "  Generated sized favicons"
+  # The displayed dimensions in the manifest and native resource buckets are part of the asset contract.
+  local image_tool=convert
+  if command -v magick >/dev/null; then
+    image_tool=magick
   fi
+  resize_icon() {
+    "$image_tool" "$1" -resize "${2}x${2}" "$3"
+  }
 
-  # PWA manifest icons
-  copy_if_exists "$assets/app-icon.png" \
-    "$REPO_ROOT/web/static/manifest-icon-192.maskable.png" \
-    "$REPO_ROOT/web/static/manifest-icon-512.maskable.png"
+  copy_if_exists "$assets/favicon.ico" "$REPO_ROOT/web/static/favicon.ico" "$REPO_ROOT/docs/static/img/favicon.ico"
+  copy_if_exists "$assets/favicon.png" "$REPO_ROOT/web/static/favicon.png" "$REPO_ROOT/docs/static/img/favicon.png"
+  local size
+  for size in 16 32 48 96 144 256; do
+    resize_icon "$assets/favicon.png" "$size" "$REPO_ROOT/web/static/favicon-${size}.png"
+  done
+  resize_icon "$assets/app-icon-ios.png" 180 "$REPO_ROOT/web/static/apple-icon-180.png"
+  for size in 192 512; do
+    resize_icon "$assets/app-icon.png" "$size" "$REPO_ROOT/web/static/manifest-icon-${size}.maskable.png"
+  done
 
   # Logo variants for web, docs, design, mobile
   copy_if_exists "$assets/logo-inline-light.svg" \
@@ -713,53 +714,30 @@ patch_assets() {
   copy_if_exists "$android12_splash_src" \
     "$REPO_ROOT/mobile/assets/immich-splash-android12.png"
 
-  resize_android12_splash() {
-    local dest="$1"
-    local size="$2"
-    if [[ -f "$android12_splash_src" ]]; then
-      if command -v convert &>/dev/null; then
-        convert "$android12_splash_src" -resize "${size}x${size}" "$dest"
-      elif command -v magick &>/dev/null; then
-        magick "$android12_splash_src" -resize "${size}x${size}" "$dest"
-      else
-        echo "  ERROR: ImageMagick convert or magick is required to resize Android 12 splash assets"
-        return 1
-      fi
-      echo "  $android12_splash_src -> $dest (${size}x${size})"
-    fi
-  }
-
-  # Android drawable resources (all density buckets)
-  for density in hdpi mdpi xhdpi xxhdpi xxxhdpi; do
-    local res_dir="$REPO_ROOT/mobile/android/app/src/main/res/drawable-${density}"
-    copy_if_exists "$assets/splash.png" "$res_dir/splash.png"
-    local android12_size
+  # mdpi sizes in pixels: launch image 80, Android 12 canvas 288, notification 24, legacy launcher 48.
+  local density scale res_dir night_dir
+  for density in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
     case "$density" in
-      mdpi) android12_size=288 ;;
-      hdpi) android12_size=432 ;;
-      xhdpi) android12_size=576 ;;
-      xxhdpi) android12_size=864 ;;
-      xxxhdpi) android12_size=1152 ;;
+      mdpi) scale=2 ;;
+      hdpi) scale=3 ;;
+      xhdpi) scale=4 ;;
+      xxhdpi) scale=6 ;;
+      xxxhdpi) scale=8 ;;
     esac
-    resize_android12_splash "$res_dir/android12splash.png" "$android12_size"
-    copy_if_exists "$assets/notification-icon.png" "$res_dir/notification_icon.png"
-
-    # Night variants
-    local night_dir="$REPO_ROOT/mobile/android/app/src/main/res/drawable-night-${density}"
+    res_dir="$REPO_ROOT/mobile/android/app/src/main/res/drawable-${density}"
+    night_dir="$REPO_ROOT/mobile/android/app/src/main/res/drawable-night-${density}"
+    resize_icon "$assets/splash.png" "$((80 * scale / 2))" "$res_dir/splash.png"
+    resize_icon "$android12_splash_src" "$((288 * scale / 2))" "$res_dir/android12splash.png"
     if [[ -d "$night_dir" ]]; then
-      copy_if_exists "$assets/splash.png" "$night_dir/splash.png"
-      resize_android12_splash "$night_dir/android12splash.png" "$android12_size"
+      cp "$res_dir/splash.png" "$night_dir/splash.png"
+      cp "$res_dir/android12splash.png" "$night_dir/android12splash.png"
     fi
-  done
-
-  # Android mipmap launcher icons
-  for density in hdpi mdpi xhdpi xxhdpi xxxhdpi; do
-    copy_if_exists "$assets/app-icon.png" \
+    resize_icon "$assets/notification-icon.png" "$((24 * scale / 2))" "$res_dir/notification_icon.png"
+    resize_icon "$assets/app-icon.png" "$((48 * scale / 2))" \
       "$REPO_ROOT/mobile/android/app/src/main/res/mipmap-${density}/ic_launcher.png"
   done
 
-  # Android adaptive icon foreground
-  copy_if_exists "$assets/app-icon-adaptive-fg.png" \
+  copy_if_exists "$assets/mobile/android/ic_launcher_foreground.png" \
     "$REPO_ROOT/mobile/assets/immich-logo-android-adaptive-icon.png"
 
   # Android adaptive icon drawables (referenced by mipmap-anydpi-v26/ic_launcher.xml)
@@ -805,7 +783,8 @@ patch_assets() {
 
   # Docs assets
   copy_if_exists "$assets/logo-mark.svg" \
-    "$REPO_ROOT/docs/static/img/immich-logo.svg"
+    "$REPO_ROOT/docs/static/img/immich-logo.svg" \
+    "$REPO_ROOT/mobile/assets/immich-logo.svg"
 }
 
 #
@@ -877,6 +856,11 @@ patch_android() {
   # AndroidManifest.xml — view-intent filter labels + comments (upstream #26109 gallery/viewer)
   sed -i "s/android:label=\"View in Immich\"/android:label=\"View in ${NAME}\"/g" "$manifest"
   sed -i "s/<!-- Allow Immich to act as/<!-- Allow ${NAME} to act as/g" "$manifest"
+
+  # The fork already names itself in its main and debug launcher labels and share targets.
+  sed -i "s/Noodle Gallery/${NAME}/g" "$manifest" "$REPO_ROOT/mobile/android/app/src/debug/AndroidManifest.xml"
+  sed -i "s/See memories from Immich/See memories from ${NAME}/g" \
+    "$REPO_ROOT/mobile/android/app/src/main/res/values/strings.xml"
 
   # AndroidManifest.xml — register branded deep link scheme alongside immich:// (additive, idempotent)
   if ! grep -q "android:scheme=\"${DEEP_LINK_SCHEME}\"" "$manifest"; then
@@ -1029,8 +1013,8 @@ patch_cli() {
   if [[ -f "$cli_pkg" ]]; then
     local tmp
     tmp=$(mktemp)
-    jq --arg bin "$CLI_BIN_NAME" \
-      '.bin = { ($bin): "./bin/immich" } | .description = "Command Line Interface (CLI) for Noodle Gallery"' \
+    jq --arg bin "$CLI_BIN_NAME" --arg name "$NAME" \
+      '.bin = { ($bin): "./bin/immich" } | .description = "Command Line Interface (CLI) for \($name)"' \
       "$cli_pkg" > "$tmp"
     chmod 644 "$tmp"
     mv "$tmp" "$cli_pkg"

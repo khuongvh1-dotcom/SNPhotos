@@ -59,14 +59,9 @@ class CollectionSortButton<T> extends StatelessWidget {
               controller.open();
             }
           },
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                context.t.sort_by_label(label: currentOption.label.tr()),
-                style: context.textTheme.labelLarge?.copyWith(color: context.colorScheme.onSurface.withAlpha(225)),
-              ),
-            ],
+          child: Text(
+            context.t.sort_by_label(label: currentOption.label.tr()),
+            style: context.textTheme.labelLarge?.copyWith(color: context.colorScheme.onSurface.withAlpha(225)),
           ),
         );
       },

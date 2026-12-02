@@ -1,24 +1,12 @@
-# Noodle Gallery Brand Assets
+# SNPhotos brand assets
 
-Place your brand assets here. The `apply-branding.sh` script copies them into the
-correct locations at build time.
+`logo-mark.svg` is the supplied static SNPhotos icon. `logo-animated.svg` is the supplied three-second animation with a stationary lens. Both use the same colors on light and dark backgrounds.
 
-## Required Assets
+`branding/scripts/render-icons.py` renders the launcher icons, masks, splash images, outlined wordmarks, web logos and Flutter animated WebP. The wordmark uses the Google Sans Bold font bundled with the app. To regenerate after updating either SVG, run from the repository root:
 
-- [ ] `app-icon.png` — 1024x1024, no transparency
-- [ ] `app-icon-ios.png` — 1024x1024, no transparency, larger iOS launcher mark
-- [ ] `app-icon-adaptive-fg.png` — 108dp Android adaptive foreground
-- [ ] `app-icon-adaptive-bg.png` — 108dp Android adaptive background
-- [ ] `notification-icon.png` — 24x24 white silhouette
-- [ ] `favicon.ico` — 32x32
-- [ ] `favicon.png` — 180x180
-- [ ] `splash.png` — 1152x1152 centered logo on solid bg
-- [x] `logo-inline-light.svg` + `.png` — horizontal wordmark, light bg
-- [x] `logo-inline-dark.svg` + `.png` — horizontal wordmark, dark bg
-- [x] `logo-stacked-light.svg` + `.png` — stacked logo, light bg
-- [x] `logo-stacked-dark.svg` + `.png` — stacked logo, dark bg
+```sh
+python -m pip install Pillow resvg-py fonttools
+python branding/scripts/render-icons.py
+```
 
-## Optional Assets
-
-- [x] `logo-mark.svg` — icon without text
-- [ ] `og-image.png` — 1200x630 social preview
+Android and iOS release workflows run `branding/scripts/apply-branding.sh` before compilation. For a local branded build, run the same script in a disposable checkout before building. It also rewrites upstream translations and source files. `branding/scripts/verify-branding.sh` checks the applied overlay, including the Android 12 splash safe area and iOS icon catalog.

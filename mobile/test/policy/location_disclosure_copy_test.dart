@@ -5,14 +5,17 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:immich_mobile/generated/codegen_loader.g.dart';
 
 void main() {
-  const englishMapDisclosure =
-      'Noodle Gallery uses your precise current location to center the map and show photos and videos from your current area. Your precise device location is not stored or shared. Do you want to allow location access now?';
-  const englishMapServiceDisclosure =
-      'Noodle Gallery uses your precise current location to center the map and show photos and videos from your current area. Location services must be enabled before Noodle Gallery can access this location. Your precise device location is not stored or shared. Do you want to open location settings now?';
-  const englishForegroundDisclosure =
-      'Android requires precise location permission so Noodle Gallery can read the current Wi-Fi network name for automatic server switching. The Wi-Fi network name is saved on this device for matching, and your precise device location is not stored or shared.';
-  const englishBackgroundDisclosure =
-      'Noodle Gallery uses background location permission so it can keep reading the Wi-Fi network name while automatic server switching runs. The Wi-Fi network name is saved on this device for matching. Your precise device location is not stored or shared.';
+  // The release build rebrands the merged translations, while development uses the source locales.
+  final branded = jsonDecode(File('../i18n/en.json').readAsStringSync())['buy'] == 'Support SNPhotos';
+  final bundleName = branded ? 'SNPhotos' : 'Noodle Gallery';
+  final englishMapDisclosure =
+      '$bundleName uses your precise current location to center the map and show photos and videos from your current area. Your precise device location is not stored or shared. Do you want to allow location access now?';
+  final englishMapServiceDisclosure =
+      '$bundleName uses your precise current location to center the map and show photos and videos from your current area. Location services must be enabled before $bundleName can access this location. Your precise device location is not stored or shared. Do you want to open location settings now?';
+  final englishForegroundDisclosure =
+      'Android requires precise location permission so $bundleName can read the current Wi-Fi network name for automatic server switching. The Wi-Fi network name is saved on this device for matching, and your precise device location is not stored or shared.';
+  final englishBackgroundDisclosure =
+      '$bundleName uses background location permission so it can keep reading the Wi-Fi network name while automatic server switching runs. The Wi-Fi network name is saved on this device for matching. Your precise device location is not stored or shared.';
 
   Map<String, dynamic> loadTranslations(String path) {
     final file = File(path);
@@ -31,7 +34,8 @@ void main() {
       source.endsWith('/en.json') || source.contains('overrides-en.json') || source.startsWith('CodegenLoader.en');
 
   void expectBranding(String source, String content) {
-    expect(content, contains('Noodle Gallery'), reason: source);
+    final expectedName = source.contains('overrides-en.json') ? 'Noodle Gallery' : bundleName;
+    expect(content, contains(expectedName), reason: source);
     expect(content, isNot(contains('Immich')), reason: source);
   }
 

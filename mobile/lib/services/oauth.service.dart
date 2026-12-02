@@ -1,4 +1,6 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_web_auth_2/flutter_web_auth_2.dart';
+import 'package:immich_mobile/gallery/snphotos_login_config.dart';
 import 'package:immich_mobile/services/api.service.dart';
 import 'package:logging/logging.dart';
 import 'package:openapi/api.dart';
@@ -33,16 +35,24 @@ String normalizeOAuthCallback(String url) {
 }
 
 class OAuthService {
-  final ApiService _apiService;
+  final ApiService? _apiService;
+  final AuthenticationApi? _directApi;
+  AuthenticationApi get _api => _directApi ?? _apiService!.oAuthApi;
   final log = Logger('OAuthService');
-  OAuthService(this._apiService);
+  OAuthService(ApiService apiService) : _apiService = apiService, _directApi = null;
+  OAuthService.withAuthenticationApi(AuthenticationApi api) : _apiService = null, _directApi = api;
 
-  Future<String?> getOAuthServerUrl(String serverUrl, String state, String codeChallenge) async {
+  Future<String?> getOAuthServerUrl(
+    String serverUrl,
+    String state,
+    String codeChallenge, {
+    SnphotosSocialProvider? socialProvider,
+  }) async {
     // Resolve API server endpoint from user provided serverUrl
-    await _apiService.resolveAndSetEndpoint(serverUrl);
+    await _apiService?.resolveAndSetEndpoint(serverUrl);
     log.info("Starting OAuth flow with redirect URI: $kOAuthCallbackUri");
 
-    final dto = await _apiService.oAuthApi.startOAuth(
+    final dto = await _api.startOAuth(
       OAuthConfigDto(
         redirectUri: kOAuthCallbackUri,
         state: Optional.present(state),
@@ -53,17 +63,54 @@ class OAuthService {
     final authUrl = dto?.url;
     log.info('Received Authorization URL');
 
-    return authUrl;
+    if (authUrl == null || socialProvider == null) {
+      return authUrl;
+    }
+
+    final authorize = Uri.parse(authUrl);
+    if (authorize.scheme != 'https' ||
+        authorize.origin != snphotosAuthOrigin ||
+        authorize.path != '/application/o/authorize/' ||
+        authorize.userInfo.isNotEmpty ||
+        authorize.hasFragment) {
+      throw const FormatException('Invalid SNPhotos OAuth issuer');
+    }
+
+    return authorize
+        .replace(
+          path: '/if/flow/snphotos-web-social-start/',
+          queryParameters: {'next': '${authorize.path}?${authorize.query}', 'snphotos_source': socialProvider.name},
+        )
+        .toString();
   }
 
   Future<LoginResponseDto?> oAuthLogin(String oauthUrl, String state, String codeVerifier) async {
-    final result = normalizeOAuthCallback(
-      await FlutterWebAuth2.authenticate(url: oauthUrl, callbackUrlScheme: oAuthCallbackScheme),
-    );
+    final String result;
+    try {
+      result = normalizeOAuthCallback(
+        await FlutterWebAuth2.authenticate(url: oauthUrl, callbackUrlScheme: oAuthCallbackScheme),
+      );
+    } on PlatformException catch (error) {
+      if (error.code == 'CANCELED') {
+        return null;
+      }
+      rethrow;
+    }
+
+    final callback = Uri.parse(result);
+    if (!result.startsWith('$kOAuthCallbackUri?')) {
+      throw const FormatException('Invalid OAuth callback');
+    }
+    if (callback.queryParameters['error'] == 'access_denied') {
+      return null;
+    }
+    if (callback.queryParameters['error'] != null) {
+      throw const FormatException('OAuth authorization failed');
+    }
 
     log.info('Received OAuth callback');
 
-    return await _apiService.oAuthApi.finishOAuth(
+    return await _api.finishOAuth(
       OAuthCallbackDto(url: result, state: Optional.present(state), codeVerifier: Optional.present(codeVerifier)),
     );
   }

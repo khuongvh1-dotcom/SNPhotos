@@ -19,7 +19,9 @@ import 'package:immich_mobile/pages/library/spaces/spaces.page.dart';
 import 'package:immich_mobile/presentation/widgets/gallery_nav/gallery_bottom_nav.widget.dart';
 import 'package:immich_mobile/providers/infrastructure/readonly_mode.provider.dart';
 import 'package:immich_mobile/providers/shared_space.provider.dart';
+import 'package:immich_mobile/repositories/shared_space_api.repository.dart';
 import 'package:immich_mobile/widgets/spaces/space_card.dart';
+import 'package:mocktail/mocktail.dart';
 import 'package:openapi/api.dart';
 
 import '../../test_helpers/fake_tabs_router.dart';
@@ -41,6 +43,7 @@ SharedSpaceResponseDto _space({
   String? name,
   int memberCount = 0,
   int assetCount = 0,
+  int newAssetCount = 0,
   DateTime? createdAt,
   DateTime? updatedAt,
   DateTime? lastActivityAt,
@@ -56,7 +59,7 @@ SharedSpaceResponseDto _space({
     memberCount: Optional.present(memberCount),
     assetCount: Optional.present(assetCount),
     lastActivityAt: Optional.present(lastActivityAt?.toIso8601String()),
-    newAssetCount: const Optional.present(0),
+    newAssetCount: Optional.present(newAssetCount),
     recentAssetIds: const Optional.present(<String>[]),
     recentAssetThumbhashes: const Optional.present(<String>[]),
     members: const Optional.present(<SharedSpaceMemberResponseDto>[]),
@@ -69,6 +72,8 @@ SharedSpaceResponseDto _space({
 List<Override> _overrides(List<SharedSpaceResponseDto> spaces) => [
   sharedSpacesProvider.overrideWith((_) async => spaces),
 ];
+
+class _MockSharedSpaceApiRepository extends Mock implements SharedSpaceApiRepository {}
 
 /// [ReadOnlyModeNotifier] replacement that short-circuits the build-time read of
 /// `appSettingsServiceProvider` — [GalleryBottomNav] watches it on every build.
@@ -212,6 +217,76 @@ void main() {
     expect(find.byType(SpaceCard), findsWidgets);
     // The create ＋ app-bar action is present.
     expect(find.byKey(const Key('spaces-create-button')), findsOneWidget);
+  });
+
+  testWidgets('narrow Spaces rows fit a wrapped name, activity and details at larger text size', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(320, 640));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final spaces = [
+      _space(id: 's1', name: 'Family Photos and Videos', assetCount: 12, memberCount: 2, newAssetCount: 3),
+      _space(id: 's2', name: 'Travel'),
+      _space(id: 's3', name: 'Work'),
+    ];
+
+    await tester.pumpConsumerWidget(
+      Builder(
+        builder: (context) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(1.3)),
+          child: const SpacesPage(),
+        ),
+      ),
+      overrides: _overrides(spaces),
+    );
+
+    expect(tester.takeException(), isNull);
+    final first = tester.getRect(find.byKey(const Key('space-card-s1')));
+    final second = tester.getRect(find.byKey(const Key('space-card-s2')));
+    final third = tester.getRect(find.byKey(const Key('space-card-s3')));
+    expect(first.top, second.top);
+    expect(first.width, third.width);
+    expect(first.bottom, lessThan(third.top));
+    expect(tester.getRect(find.text('12 photos · 2 members')).bottom, lessThanOrEqualTo(first.bottom));
+    expect(find.text('3 new photos'), findsOneWidget);
+  });
+
+  testWidgets('creating a Space validates the name and dismissing a blank dialog makes no request', (tester) async {
+    final repository = _MockSharedSpaceApiRepository();
+    final created = _space(id: 's2', name: 'Travel');
+    when(() => repository.create('Travel')).thenAnswer((_) async => created);
+    await tester.pumpConsumerWidget(
+      const SpacesPage(),
+      overrides: [
+        ..._overrides([_space(id: 's1')]),
+        sharedSpaceApiRepositoryProvider.overrideWithValue(repository),
+      ],
+    );
+
+    final open = find.byKey(const Key('spaces-create-button'));
+    final dialog = find.byType(AlertDialog);
+    final create = find.widgetWithText(TextButton, 'Create');
+    final name = find.descendant(of: dialog, matching: find.byType(TextField)).first;
+
+    await tester.tap(open);
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextButton>(create).onPressed, isNull);
+    await tester.tap(find.widgetWithText(TextButton, 'Cancel'));
+    await tester.pumpAndSettle();
+    expect(dialog, findsNothing);
+    expect(tester.takeException(), isNull);
+    verifyZeroInteractions(repository);
+
+    await tester.tap(open);
+    await tester.pumpAndSettle();
+    await tester.enterText(name, '   ');
+    await tester.pump();
+    expect(tester.widget<TextButton>(create).onPressed, isNull);
+    await tester.enterText(name, '  Travel  ');
+    await tester.pump();
+    await tester.tap(create);
+    await tester.pumpAndSettle();
+    verify(() => repository.create('Travel')).called(1);
+    expect(dialog, findsNothing);
+    expect(tester.takeException(), isNull);
   });
 
   // ---------------------------------------------------------------------

@@ -11,10 +11,6 @@ class ImmichLoadingIndicator extends HookWidget {
 
   @override
   Widget build(BuildContext context) {
-    final logoAnimationController = useAnimationController(duration: const Duration(seconds: 6));
-    unawaited(logoAnimationController.reverse());
-    unawaited(logoAnimationController.repeat());
-
     final borderAnimationController = useAnimationController(duration: const Duration(seconds: 6));
     unawaited(borderAnimationController.repeat());
 
@@ -36,7 +32,7 @@ class ImmichLoadingIndicator extends HookWidget {
         },
         child: Padding(
           padding: const EdgeInsets.all(15),
-          child: RotationTransition(turns: logoAnimationController, child: const ImmichLogo()),
+          child: const ImmichLogo(animated: true),
         ),
       ),
     );

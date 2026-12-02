@@ -14,6 +14,8 @@ import 'package:immich_mobile/data/store/passkey.dart';
 import 'package:immich_mobile/domain/models/store.model.dart';
 import 'package:immich_mobile/entities/store.entity.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
+import 'package:immich_mobile/gallery/snphotos_login_config.dart';
+import 'package:immich_mobile/gallery/snphotos_social_login_button.dart';
 import 'package:immich_mobile/gallery/widgets/demo_login_button.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
 import 'package:immich_mobile/infrastructure/repositories/settings.repository.dart';
@@ -36,6 +38,7 @@ import 'package:immich_mobile/utils/version_compatibility.dart';
 import 'package:immich_mobile/widgets/common/immich_logo.dart';
 import 'package:immich_mobile/widgets/common/immich_title_text.dart';
 import 'package:immich_mobile/widgets/common/immich_toast.dart';
+import 'package:immich_mobile/widgets/forms/login/password_login_form.dart';
 import 'package:immich_ui/immich_ui.dart';
 import 'package:logging/logging.dart';
 import 'package:openapi/api.dart';
@@ -49,34 +52,18 @@ class LoginForm extends HookConsumerWidget {
   String? _validateUrl(String? url) =>
       normalizeAndValidateServerUrl(url) ? null : StaticTranslations.instance.login_form_err_invalid_url;
 
-  String? _validateEmail(String? email) {
-    if (email == null || email == '') {
-      return null;
-    }
-    if (email.endsWith(' ')) {
-      return StaticTranslations.instance.login_form_err_trailing_whitespace;
-    }
-    if (email.startsWith(' ')) {
-      return StaticTranslations.instance.login_form_err_leading_whitespace;
-    }
-    if (email.contains(' ') || !email.contains('@')) {
-      return StaticTranslations.instance.login_form_err_invalid_email;
-    }
-    return null;
-  }
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    const managedServer = snphotosServerUrl != '';
     final emailController = useTextEditingController.fromValue(TextEditingValue.empty);
     final passwordController = useTextEditingController.fromValue(TextEditingValue.empty);
     final serverEndpointController = useTextEditingController.fromValue(TextEditingValue.empty);
-    final passwordFocusNode = useFocusNode();
     final isOauthEnable = useState<bool>(false);
     final isPasswordLoginEnable = useState<bool>(false);
     final isPasskeyEnable = useState<bool>(false);
+    final activeSocialProvider = useState<SnphotosSocialProvider?>(null);
+    final serverConnectionFailed = useState(false);
     final oAuthButtonLabel = useState<String>('OAuth');
-    final logoAnimationController = useAnimationController(duration: const Duration(seconds: 60));
-    unawaited(logoAnimationController.repeat());
     final serverInfo = ref.watch(serverInfoProvider);
     final warningMessage = useState<String?>(null);
     final loginFormKey = GlobalKey<FormState>();
@@ -87,21 +74,28 @@ class LoginForm extends HookConsumerWidget {
         final packageInfo = await PackageInfo.fromPlatform();
         final appSemVer = SemVer.fromString(packageInfo.version);
         final serverSemVer = serverInfo.serverVersion;
+        if (!context.mounted) {
+          return;
+        }
         warningMessage.value = getVersionCompatibilityMessage(serverVersion: serverSemVer, appVersion: appSemVer);
       } catch (error) {
-        warningMessage.value = 'Error checking version compatibility';
+        if (context.mounted) {
+          warningMessage.value = 'Error checking version compatibility';
+        }
       }
     }
 
     /// Fetch the server login credential and enables oAuth login if necessary
     /// Returns true if successful, false otherwise
     Future<void> getServerAuthSettings() async {
+      serverConnectionFailed.value = false;
       final sanitizeServerUrl = normalizeServerUrl(serverEndpointController.text);
       final serverUrl = punycodeEncodeUrl(sanitizeServerUrl);
 
       // Guard empty URL
       if (serverUrl.isEmpty) {
         ImmichToast.show(context: context, msg: context.t.login_form_server_empty, toastType: ToastType.error);
+        return;
       }
 
       try {
@@ -144,6 +138,7 @@ class LoginForm extends HookConsumerWidget {
         );
         isOauthEnable.value = false;
         isPasswordLoginEnable.value = true;
+        serverConnectionFailed.value = true;
       } on HandshakeException {
         if (!context.mounted) {
           return;
@@ -157,6 +152,7 @@ class LoginForm extends HookConsumerWidget {
         );
         isOauthEnable.value = false;
         isPasswordLoginEnable.value = true;
+        serverConnectionFailed.value = true;
       } catch (e) {
         if (!context.mounted) {
           return;
@@ -170,16 +166,35 @@ class LoginForm extends HookConsumerWidget {
         );
         isOauthEnable.value = false;
         isPasswordLoginEnable.value = true;
+        serverConnectionFailed.value = true;
       }
     }
 
     useEffect(() {
+      if (managedServer) {
+        serverEndpointController.text = snphotosServerUrl;
+        unawaited(
+          Future.microtask(() async {
+            if (context.mounted) {
+              await getServerAuthSettings();
+            }
+          }),
+        );
+        return null;
+      }
       final serverUrl = getServerUrl();
       if (serverUrl != null) {
         serverEndpointController.text = serverUrl;
       }
       return null;
     }, []);
+
+    useEffect(() {
+      if (serverEndpoint.value != null) {
+        unawaited(checkVersionMismatch());
+      }
+      return null;
+    }, [serverEndpoint.value, serverInfo.serverVersion]);
 
     void populateTestLoginInfo() {
       emailController.text = 'demo@immich.app';
@@ -337,7 +352,7 @@ class LoginForm extends HookConsumerWidget {
       return base64Url.encode(digest.bytes).replaceAll('=', '');
     }
 
-    Future<void> oAuthLogin() async {
+    Future<void> oAuthLogin([SnphotosSocialProvider? socialProvider]) async {
       final oAuthService = ref.read(oAuthServiceProvider);
       String? oAuthServerUrl;
 
@@ -351,12 +366,13 @@ class LoginForm extends HookConsumerWidget {
           normalizeServerUrl(serverEndpointController.text),
           state,
           codeChallenge,
+          socialProvider: socialProvider,
         );
 
         // Invalidate all api repository provider instance to take into account new access token
         invalidateAllApiRepositoryProviders(ref);
       } catch (error, stack) {
-        log.severe('Error getting OAuth server Url: $error', stack);
+        log.severe('Error getting OAuth server URL', error.runtimeType, stack);
 
         if (!context.mounted) {
           return;
@@ -379,8 +395,6 @@ class LoginForm extends HookConsumerWidget {
             return;
           }
 
-          log.info("Finished OAuth login with response: ${loginResponseDto.userEmail}");
-
           final isSuccess = await ref
               .read(authProvider.notifier)
               .saveAuthInfo(accessToken: loginResponseDto.accessToken);
@@ -390,7 +404,7 @@ class LoginForm extends HookConsumerWidget {
             return;
           }
         } catch (error, stack) {
-          log.severe('Error logging in with OAuth: $error', stack);
+          log.severe('Error logging in with OAuth', error.runtimeType, stack);
 
           if (!context.mounted) {
             return;
@@ -398,11 +412,11 @@ class LoginForm extends HookConsumerWidget {
 
           ImmichToast.show(
             context: context,
-            msg: error.toString(),
+            msg: context.t.login_form_failed_login,
             toastType: ToastType.error,
             gravity: ToastGravity.TOP,
           );
-        } finally {}
+        }
       } else {
         if (!context.mounted) {
           return;
@@ -415,6 +429,20 @@ class LoginForm extends HookConsumerWidget {
           gravity: ToastGravity.TOP,
         );
         return;
+      }
+    }
+
+    Future<void> socialLogin(SnphotosSocialProvider provider) async {
+      if (activeSocialProvider.value != null) {
+        return;
+      }
+      activeSocialProvider.value = provider;
+      try {
+        await oAuthLogin(provider);
+      } finally {
+        if (context.mounted) {
+          activeSocialProvider.value = null;
+        }
       }
     }
 
@@ -443,8 +471,6 @@ class LoginForm extends HookConsumerWidget {
     }
 
     SingleChildRenderObjectWidget buildVersionCompatWarning() {
-      unawaited(checkVersionMismatch());
-
       if (warningMessage.value == null) {
         return const SizedBox.shrink();
       }
@@ -474,76 +500,76 @@ class LoginForm extends HookConsumerWidget {
     }
 
     final serverSelectionOrLogin = serverEndpoint.value == null
-        ? Padding(
-            padding: const EdgeInsets.only(top: ImmichSpacing.md),
-            child: Column(
-              mainAxisSize: MainAxisSize.max,
-              children: [
-                ImmichForm(
-                  onSubmit: getServerAuthSettings,
-                  submitText: context.t.next,
-                  submitIcon: Icons.arrow_forward_rounded,
-                  builder: (_, form) => ImmichURLInput(
-                    controller: serverEndpointController,
-                    label: context.t.login_form_endpoint_url,
-                    hintText: context.t.login_form_endpoint_hint,
-                    validator: _validateUrl,
-                    keyboardAction: .next,
-                    onSubmit: (_) => form.submit(),
+        ? managedServer
+              ? serverConnectionFailed.value
+                    ? Column(
+                        spacing: ImmichSpacing.md,
+                        children: [
+                          Text(context.t.login_form_server_error, textAlign: TextAlign.center),
+                          OutlinedButton(
+                            onPressed: getServerAuthSettings,
+                            child: Text(Localizations.localeOf(context).languageCode == 'vi' ? 'Thử lại' : 'Try again'),
+                          ),
+                        ],
+                      )
+                    : const Center(child: CircularProgressIndicator())
+              : Padding(
+                  padding: const EdgeInsets.only(top: ImmichSpacing.md),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.max,
+                    children: [
+                      ImmichForm(
+                        onSubmit: getServerAuthSettings,
+                        submitText: context.t.next,
+                        submitIcon: Icons.arrow_forward_rounded,
+                        builder: (_, form) => ImmichURLInput(
+                          controller: serverEndpointController,
+                          label: context.t.login_form_endpoint_url,
+                          hintText: context.t.login_form_endpoint_hint,
+                          validator: _validateUrl,
+                          keyboardAction: .next,
+                          onSubmit: (_) => form.submit(),
+                        ),
+                      ),
+                      GalleryDemoLoginButton(serverEndpointController: serverEndpointController, onLoggedIn: onLogin),
+                      ImmichTextButton(
+                        labelText: context.t.settings,
+                        icon: Icons.settings,
+                        variant: ImmichVariant.ghost,
+                        onPressed: () => context.pushRoute(const SettingsRoute()),
+                      ),
+                    ],
                   ),
-                ),
-                GalleryDemoLoginButton(serverEndpointController: serverEndpointController, onLoggedIn: onLogin),
-                ImmichTextButton(
-                  labelText: context.t.settings,
-                  icon: Icons.settings,
-                  variant: ImmichVariant.ghost,
-                  onPressed: () => context.pushRoute(const SettingsRoute()),
-                ),
-              ],
-            ),
-          )
+                )
         : AutofillGroup(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               mainAxisSize: MainAxisSize.max,
               children: [
                 buildVersionCompatWarning(),
-                Padding(
-                  padding: const EdgeInsets.only(bottom: ImmichSpacing.md),
-                  child: Text(
-                    normalizeServerUrl(serverEndpointController.text),
-                    style: context.textTheme.displaySmall,
-                    textAlign: TextAlign.center,
-                  ),
-                ),
-                if (isPasswordLoginEnable.value)
-                  ImmichForm(
-                    onSubmit: login,
-                    submitText: context.t.login,
-                    submitIcon: Icons.login_rounded,
-                    builder: (context, form) => Column(
-                      spacing: ImmichSpacing.md,
-                      children: [
-                        ImmichEmailInput(
-                          controller: emailController,
-                          label: context.t.email,
-                          hintText: context.t.login_form_email_hint,
-                          validator: _validateEmail,
-                          keyboardAction: TextInputAction.next,
-                          onSubmit: (_) => passwordFocusNode.requestFocus(),
-                        ),
-                        ImmichPasswordInput(
-                          controller: passwordController,
-                          focusNode: passwordFocusNode,
-                          label: context.t.password,
-                          hintText: context.t.login_form_password_hint,
-                          keyboardAction: TextInputAction.go,
-                          onSubmit: (_) => form.submit(),
-                        ),
-                      ],
+                if (!managedServer)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: ImmichSpacing.md),
+                    child: Text(
+                      normalizeServerUrl(serverEndpointController.text),
+                      style: context.textTheme.displaySmall,
+                      textAlign: TextAlign.center,
                     ),
                   ),
-                if (isOauthEnable.value)
+                if (isPasswordLoginEnable.value)
+                  PasswordLoginForm(
+                    emailController: emailController,
+                    passwordController: passwordController,
+                    onSubmit: login,
+                  ),
+                if (isOauthEnable.value && managedServer)
+                  for (final provider in SnphotosSocialProvider.values)
+                    SnphotosSocialLoginButton(
+                      provider: provider,
+                      busy: activeSocialProvider.value == provider,
+                      onPressed: activeSocialProvider.value == null ? () => socialLogin(provider) : null,
+                    ),
+                if (isOauthEnable.value && !managedServer)
                   ImmichForm(
                     onSubmit: oAuthLogin,
                     submitText: oAuthButtonLabel.value,
@@ -569,12 +595,13 @@ class LoginForm extends HookConsumerWidget {
                   ),
                 if (!isOauthEnable.value && !isPasswordLoginEnable.value && !isPasskeyEnable.value)
                   Center(child: Text(context.t.login_disabled)),
-                ImmichTextButton(
-                  labelText: context.t.back,
-                  icon: Icons.arrow_back,
-                  variant: ImmichVariant.ghost,
-                  onPressed: () => serverEndpoint.value = null,
-                ),
+                if (!managedServer)
+                  ImmichTextButton(
+                    labelText: context.t.back,
+                    icon: Icons.arrow_back,
+                    variant: ImmichVariant.ghost,
+                    onPressed: () => serverEndpoint.value = null,
+                  ),
               ],
             ),
           );
@@ -595,9 +622,9 @@ class LoginForm extends HookConsumerWidget {
                     mainAxisAlignment: MainAxisAlignment.end,
                     children: [
                       GestureDetector(
-                        onDoubleTap: () => populateTestLoginInfo(),
-                        onLongPress: () => populateTestLoginInfo1(),
-                        child: RotationTransition(turns: logoAnimationController, child: const ImmichLogo()),
+                        onDoubleTap: managedServer ? null : populateTestLoginInfo,
+                        onLongPress: managedServer ? null : populateTestLoginInfo1,
+                        child: const ImmichLogo(animated: true),
                       ),
                       const Padding(padding: EdgeInsets.only(top: 8.0, bottom: 16), child: ImmichTitleText()),
                     ],

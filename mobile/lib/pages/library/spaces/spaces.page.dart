@@ -37,58 +37,28 @@ class SpacesPage extends HookConsumerWidget {
     }, [queryController]);
 
     Future<void> createSpaceDialog() async {
-      final nameController = TextEditingController();
-      final descController = TextEditingController();
-
-      final result = await showDialog<bool>(
+      final input = await showDialog<({String name, String? description})>(
         context: context,
-        builder: (context) {
-          return AlertDialog(
-            title: Text(context.t.spaces_create),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(
-                  controller: nameController,
-                  decoration: InputDecoration(labelText: context.t.name, hintText: context.t.spaces_create_name_hint),
-                  autofocus: true,
-                ),
-                const SizedBox(height: 8),
-                TextField(
-                  controller: descController,
-                  decoration: InputDecoration(
-                    labelText: context.t.spaces_create_description_label,
-                    hintText: context.t.spaces_create_description_hint,
-                  ),
-                ),
-              ],
-            ),
-            actions: [
-              TextButton(onPressed: () => Navigator.of(context).pop(false), child: Text(context.t.cancel)),
-              TextButton(onPressed: () => Navigator.of(context).pop(true), child: Text(context.t.create)),
-            ],
-          );
-        },
+        builder: (_) => const _CreateSpaceDialog(),
       );
-
-      if (result == true && nameController.text.isNotEmpty) {
-        try {
-          final description = descController.text.isEmpty ? null : descController.text;
-          await ref.read(sharedSpaceApiRepositoryProvider).create(nameController.text, description: description);
-          ref.invalidate(sharedSpacesProvider);
-        } catch (e) {
-          if (context.mounted) {
-            ImmichToast.show(
-              context: context,
-              msg: context.t.spaces_create_failed(error: '$e'),
-              toastType: ToastType.error,
-            );
-          }
-        }
+      if (input == null || !context.mounted) {
+        return;
       }
 
-      nameController.dispose();
-      descController.dispose();
+      try {
+        await ref.read(sharedSpaceApiRepositoryProvider).create(input.name, description: input.description);
+        if (context.mounted) {
+          ref.invalidate(sharedSpacesProvider);
+        }
+      } catch (e) {
+        if (context.mounted) {
+          ImmichToast.show(
+            context: context,
+            msg: context.t.spaces_create_failed(error: '$e'),
+            toastType: ToastType.error,
+          );
+        }
+      }
     }
 
     Future<void> confirmAndDeleteSpace(SharedSpaceResponseDto space) async {
@@ -238,29 +208,36 @@ class SpacesPage extends HookConsumerWidget {
                     ? _NoMatch(key: const Key('spaces-no-match'), query: query.value)
                     : RefreshIndicator(
                         onRefresh: () async => ref.invalidate(sharedSpacesProvider),
-                        child: Padding(
+                        child: ListView.separated(
                           padding: const EdgeInsets.symmetric(horizontal: 16),
-                          child: GridView.builder(
-                            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                              crossAxisCount: 2,
-                              crossAxisSpacing: 12,
-                              mainAxisSpacing: 16,
-                              childAspectRatio: 0.72,
-                            ),
-                            itemCount: filtered.length,
-                            itemBuilder: (context, index) {
-                              final space = filtered[index];
-                              return SpaceCard(
-                                key: Key('space-card-${space.id}'),
-                                space: space,
-                                onTap: () async {
-                                  await context.pushRoute(SpaceDetailRoute(spaceId: space.id));
-                                  ref.invalidate(sharedSpacesProvider);
-                                },
-                                onLongPress: () => showSpaceActions(space),
-                              );
-                            },
-                          ),
+                          itemCount: (filtered.length + 1) ~/ 2,
+                          separatorBuilder: (_, _) => const SizedBox(height: 16),
+                          itemBuilder: (context, rowIndex) {
+                            Widget buildCard(SharedSpaceResponseDto space) => SpaceCard(
+                              key: Key('space-card-${space.id}'),
+                              space: space,
+                              onTap: () async {
+                                await context.pushRoute(SpaceDetailRoute(spaceId: space.id));
+                                ref.invalidate(sharedSpacesProvider);
+                              },
+                              onLongPress: () => showSpaceActions(space),
+                            );
+
+                            // The collage stays square and each row grows with its captions.
+                            final index = rowIndex * 2;
+                            return Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Expanded(child: buildCard(filtered[index])),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: index + 1 < filtered.length
+                                      ? buildCard(filtered[index + 1])
+                                      : const SizedBox.shrink(),
+                                ),
+                              ],
+                            );
+                          },
                         ),
                       ),
               ),
@@ -281,6 +258,51 @@ class SpacesPage extends HookConsumerWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _CreateSpaceDialog extends HookWidget {
+  const _CreateSpaceDialog();
+
+  @override
+  Widget build(BuildContext context) {
+    final name = useState('');
+    final description = useState('');
+    final trimmedName = name.value.trim();
+
+    return AlertDialog(
+      scrollable: true,
+      title: Text(context.t.spaces_create),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TextField(
+            onChanged: (value) => name.value = value,
+            decoration: InputDecoration(labelText: context.t.name, hintText: context.t.spaces_create_name_hint),
+            autofocus: true,
+          ),
+          const SizedBox(height: 8),
+          TextField(
+            onChanged: (value) => description.value = value,
+            decoration: InputDecoration(
+              labelText: context.t.spaces_create_description_label,
+              hintText: context.t.spaces_create_description_hint,
+            ),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(context.t.cancel)),
+        TextButton(
+          onPressed: trimmedName.isEmpty
+              ? null
+              : () =>
+                    Navigator.of(context)
+                        .pop((name: trimmedName, description: description.value.isEmpty ? null : description.value)),
+          child: Text(context.t.create),
+        ),
+      ],
     );
   }
 }
@@ -333,23 +355,31 @@ class _SearchAndSortBar extends StatelessWidget {
                 : null,
           ),
           const SizedBox(height: 8),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                query.isEmpty
-                    ? context.t.spaces_result_count(count: resultCount)
-                    : context.t.spaces_page_search_result_count(count: resultCount, total: totalCount, query: query),
-                key: const Key('spaces-result-count'),
-                style: context.textTheme.bodySmall?.copyWith(color: context.colorScheme.onSurfaceVariant),
-              ),
-              CollectionSortButton<SpaceSortMode>(
-                options: SpaceSortMode.values.map((mode) => (mode: mode, label: mode.label)).toList(),
-                current: sortMode,
-                isReverse: isReverse,
-                onChanged: onSortChanged,
-              ),
-            ],
+          SizedBox(
+            width: double.infinity,
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                Text(
+                  query.isEmpty
+                      ? context.t.spaces_result_count(count: resultCount)
+                      : context.t.spaces_page_search_result_count(count: resultCount, total: totalCount, query: query),
+                  key: const Key('spaces-result-count'),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: context.textTheme.bodySmall?.copyWith(color: context.colorScheme.onSurfaceVariant),
+                ),
+                CollectionSortButton<SpaceSortMode>(
+                  options: SpaceSortMode.values.map((mode) => (mode: mode, label: mode.label)).toList(),
+                  current: sortMode,
+                  isReverse: isReverse,
+                  onChanged: onSortChanged,
+                ),
+              ],
+            ),
           ),
         ],
       ),

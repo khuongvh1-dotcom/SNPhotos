@@ -120,7 +120,7 @@ class SpaceCard extends StatelessWidget {
   String _activityText() {
     final count = space.newAssetCount.value ?? 0;
     final countStr = count > 99 ? '99+' : '$count';
-    final contributorName = space.lastContributor.value?.name;
+    final contributorName = space.lastContributor.orElse(null)?.name;
 
     if (contributorName != null && contributorName.isNotEmpty) {
       return '$contributorName added $countStr new';
