@@ -56,7 +56,8 @@ void main() {
       reason: 'init was ignored: a straggler from the previous test re-warmed the pool',
     );
     server = await FakeImmichServer.start();
-    await ApiService().resolveAndSetEndpoint(server.endpoint);
+    final apiService = await ApiService.create();
+    await apiService.resolveAndSetEndpoint(server.endpoint);
     await drift.delete(drift.userEntity).go();
   });
 

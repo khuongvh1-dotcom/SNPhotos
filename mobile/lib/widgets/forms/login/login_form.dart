@@ -22,6 +22,7 @@ import 'package:immich_mobile/gallery/widgets/demo_login_button.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
 import 'package:immich_mobile/infrastructure/repositories/settings.repository.dart';
 import 'package:immich_mobile/models/auth/login_response.model.dart';
+import 'package:immich_mobile/models/server_info/server_features.model.dart';
 import 'package:immich_mobile/providers/api.provider.dart';
 import 'package:immich_mobile/providers/auth.provider.dart';
 import 'package:immich_mobile/providers/background_sync.provider.dart';
@@ -61,15 +62,14 @@ class LoginForm extends HookConsumerWidget {
     final emailController = useTextEditingController.fromValue(TextEditingValue.empty);
     final passwordController = useTextEditingController.fromValue(TextEditingValue.empty);
     final serverEndpointController = useTextEditingController.fromValue(TextEditingValue.empty);
-    final isOauthEnable = useState<bool>(false);
-    final isPasswordLoginEnable = useState<bool>(false);
+    final loginFeatures = useState<ServerFeatures?>(null);
+    final requestSerial = useRef(0);
     final isPasskeyEnable = useState<bool>(false);
     final activeSocialProvider = useState<SnphotosSocialProvider?>(null);
     final serverConnectionFailed = useState(false);
     final oAuthButtonLabel = useState<String>('OAuth');
-    final serverInfo = ref.watch(serverInfoProvider);
     final warningMessage = useState<String?>(null);
-    final loginFormKey = GlobalKey<FormState>();
+    final loginFormKey = useMemoized(GlobalKey<FormState>.new);
     final ValueNotifier<String?> serverEndpoint = useState<String?>(null);
     final invitation = ref.watch(pendingInvitationProvider);
     useEffect(() {
@@ -88,104 +88,79 @@ class LoginForm extends HookConsumerWidget {
       return null;
     }, [invitation, serverEndpoint.value]);
 
-    Future<void> checkVersionMismatch() async {
+    Future<void> getServerAuthSettings() async {
+      final request = ++requestSerial.value;
+
+      loginFeatures.value = null;
+      serverConnectionFailed.value = false;
+      isPasskeyEnable.value = false;
+      warningMessage.value = null;
+      oAuthButtonLabel.value = 'OAuth';
+      final serverUrl = punycodeEncodeUrl(normalizeServerUrl(serverEndpointController.text));
+      final info = ref.read(serverInfoProvider.notifier);
       try {
-        final packageInfo = await PackageInfo.fromPlatform();
-        final appSemVer = SemVer.fromString(packageInfo.version);
-        final serverSemVer = serverInfo.serverVersion;
-        if (!context.mounted) {
+        if (serverUrl.isEmpty) {
+          throw const FormatException('Missing server URL');
+        }
+        final endpoint = await ref.read(authProvider.notifier).validateServerUrl(serverUrl);
+        if (!context.mounted || requestSerial.value != request) {
           return;
         }
-        warningMessage.value = getVersionCompatibilityMessage(serverVersion: serverSemVer, appVersion: appSemVer);
-      } catch (error) {
-        if (context.mounted) {
-          warningMessage.value = 'Error checking version compatibility';
+        final features = await info.getServerFeatures();
+        if (!context.mounted || requestSerial.value != request) {
+          return;
         }
-      }
-    }
-
-    /// Fetch the server login credential and enables oAuth login if necessary
-    /// Returns true if successful, false otherwise
-    Future<void> getServerAuthSettings() async {
-      serverConnectionFailed.value = false;
-      final sanitizeServerUrl = normalizeServerUrl(serverEndpointController.text);
-      final serverUrl = punycodeEncodeUrl(sanitizeServerUrl);
-
-      // Guard empty URL
-      if (serverUrl.isEmpty) {
-        ImmichToast.show(context: context, msg: context.t.login_form_server_empty, toastType: ToastType.error);
+        if (features == null) {
+          throw const FormatException('Missing server sign-in settings');
+        }
+        if (!features.passwordLogin) {
+          passwordController.clear();
+        }
+        serverEndpoint.value = endpoint;
+        loginFeatures.value = features;
+      } catch (error, stack) {
+        if (!context.mounted || requestSerial.value != request) {
+          return;
+        }
+        log.warning('Could not load server sign-in settings', error.runtimeType, stack);
+        serverConnectionFailed.value = true;
+        if (!managedServer) {
+          final message = switch (error) {
+            HandshakeException() => context.t.login_form_handshake_exception,
+            ApiException() => error.message ?? context.t.login_form_api_exception,
+            _ => context.t.login_form_server_error,
+          };
+          ImmichToast.show(context: context, msg: message, toastType: ToastType.error, gravity: ToastGravity.TOP);
+        }
         return;
       }
 
+      // These details are optional. A metadata or device failure must not change the login policy.
       try {
-        final endpoint = await ref.read(authProvider.notifier).validateServerUrl(serverUrl);
-        if (!context.mounted) {
+        final (version, config) = await (info.getServerVersion(), info.getServerConfig()).wait;
+        if (!context.mounted || requestSerial.value != request) {
           return;
         }
-
-        // Fetch and load server config and features
-        await ref.read(serverInfoProvider.notifier).getServerInfo();
-        if (!context.mounted) {
+        if (config != null && config.oauthButtonText.isNotEmpty) {
+          oAuthButtonLabel.value = config.oauthButtonText;
+        }
+        if (version == null) {
           return;
         }
-
-        final serverInfo = ref.read(serverInfoProvider);
-        final passkeyEnabled = await ref.read(PasskeyStore.instance.enabled().future);
-        if (!context.mounted) {
+        final package = await PackageInfo.fromPlatform();
+        if (!context.mounted || requestSerial.value != request) {
           return;
         }
-
-        final features = serverInfo.serverFeatures;
-        final config = serverInfo.serverConfig;
-
-        isOauthEnable.value = features.oauthEnabled;
-        isPasswordLoginEnable.value = features.passwordLogin;
-        isPasskeyEnable.value = passkeyEnabled;
-        oAuthButtonLabel.value = config.oauthButtonText.isNotEmpty ? config.oauthButtonText : 'OAuth';
-
-        serverEndpoint.value = endpoint;
-      } on ApiException catch (e) {
-        if (!context.mounted) {
-          return;
-        }
-
-        ImmichToast.show(
-          context: context,
-          msg: e.message ?? context.t.login_form_api_exception,
-          toastType: ToastType.error,
-          gravity: ToastGravity.TOP,
+        warningMessage.value = getVersionCompatibilityMessage(
+          serverVersion: version,
+          appVersion: SemVer.fromString(package.version),
         );
-        isOauthEnable.value = false;
-        isPasswordLoginEnable.value = true;
-        serverConnectionFailed.value = true;
-      } on HandshakeException {
-        if (!context.mounted) {
-          return;
+        final passkey = await ref.refresh(PasskeyStore.instance.enabled().future);
+        if (context.mounted && requestSerial.value == request) {
+          isPasskeyEnable.value = passkey;
         }
-
-        ImmichToast.show(
-          context: context,
-          msg: context.t.login_form_handshake_exception,
-          toastType: ToastType.error,
-          gravity: ToastGravity.TOP,
-        );
-        isOauthEnable.value = false;
-        isPasswordLoginEnable.value = true;
-        serverConnectionFailed.value = true;
-      } catch (e) {
-        if (!context.mounted) {
-          return;
-        }
-
-        ImmichToast.show(
-          context: context,
-          msg: context.t.login_form_server_error,
-          toastType: ToastType.error,
-          gravity: ToastGravity.TOP,
-        );
-        isOauthEnable.value = false;
-        isPasswordLoginEnable.value = true;
-        serverConnectionFailed.value = true;
+      } catch (error, stack) {
+        log.warning('Could not load optional login details', error.runtimeType, stack);
       }
     }
 
@@ -208,12 +183,21 @@ class LoginForm extends HookConsumerWidget {
       return null;
     }, []);
 
-    useEffect(() {
-      if (serverEndpoint.value != null) {
-        unawaited(checkVersionMismatch());
+    final wasPaused = useRef(false);
+    final refreshAfterSocialLogin = useRef(false);
+    useOnAppLifecycleStateChange((previous, current) {
+      if (current == AppLifecycleState.paused) {
+        wasPaused.value = true;
       }
-      return null;
-    }, [serverEndpoint.value, serverInfo.serverVersion]);
+      if (current == AppLifecycleState.resumed && wasPaused.value) {
+        wasPaused.value = false;
+        if (activeSocialProvider.value != null) {
+          refreshAfterSocialLogin.value = true;
+        } else if (managedServer || serverEndpoint.value != null) {
+          unawaited(getServerAuthSettings());
+        }
+      }
+    });
 
     void populateTestLoginInfo() {
       emailController.text = 'demo@immich.app';
@@ -310,7 +294,7 @@ class LoginForm extends HookConsumerWidget {
     }
 
     Future<void> onLogin(LoginResponse result) async {
-      if (result.shouldChangePassword && !result.isAdmin && isPasswordLoginEnable.value) {
+      if (result.shouldChangePassword && !result.isAdmin && (loginFeatures.value?.passwordLogin ?? false)) {
         unawaited(context.pushRoute(const ChangePasswordRoute()));
         passwordController.clear();
         return;
@@ -461,6 +445,10 @@ class LoginForm extends HookConsumerWidget {
       } finally {
         if (context.mounted) {
           activeSocialProvider.value = null;
+          if (refreshAfterSocialLogin.value && !ref.read(authProvider).isAuthenticated) {
+            refreshAfterSocialLogin.value = false;
+            unawaited(getServerAuthSettings());
+          }
         }
       }
     }
@@ -518,7 +506,9 @@ class LoginForm extends HookConsumerWidget {
       );
     }
 
-    final serverSelectionOrLogin = serverEndpoint.value == null
+    final passwordEnabled = loginFeatures.value?.passwordLogin ?? false;
+    final oauthEnabled = loginFeatures.value?.oauthEnabled ?? false;
+    final serverSelectionOrLogin = loginFeatures.value == null
         ? managedServer
               ? serverConnectionFailed.value
                     ? Column(
@@ -575,25 +565,25 @@ class LoginForm extends HookConsumerWidget {
                       textAlign: TextAlign.center,
                     ),
                   ),
-                if (isPasswordLoginEnable.value)
+                if (passwordEnabled)
                   PasswordLoginForm(
                     emailController: emailController,
                     passwordController: passwordController,
                     onSubmit: login,
                   ),
-                if (isOauthEnable.value && managedServer)
+                if (oauthEnabled && managedServer)
                   for (final provider in SnphotosSocialProvider.values)
                     SnphotosSocialLoginButton(
                       provider: provider,
                       busy: activeSocialProvider.value == provider,
                       onPressed: activeSocialProvider.value == null ? () => socialLogin(provider) : null,
                     ),
-                if (isOauthEnable.value && !managedServer)
+                if (oauthEnabled && !managedServer)
                   ImmichForm(
                     onSubmit: oAuthLogin,
                     submitText: oAuthButtonLabel.value,
                     submitIcon: Icons.pin_outlined,
-                    builder: (context, _) => isPasswordLoginEnable.value
+                    builder: (context, _) => passwordEnabled
                         ? Padding(
                             padding: const EdgeInsets.only(left: 18.0, right: 18.0, top: 12.0),
                             child: Divider(color: context.isDarkTheme ? Colors.white : Colors.black, height: 5),
@@ -605,21 +595,25 @@ class LoginForm extends HookConsumerWidget {
                     onSubmit: passkeyLogin,
                     submitText: context.t.login_with_passkey,
                     submitIcon: Icons.key_outlined,
-                    builder: (context, _) => isPasswordLoginEnable.value || isOauthEnable.value
+                    builder: (context, _) => passwordEnabled || oauthEnabled
                         ? Padding(
                             padding: const EdgeInsets.only(left: 18.0, right: 18.0, top: 12.0),
                             child: Divider(color: context.colorScheme.onSurface, height: 5),
                           )
                         : const SizedBox.shrink(),
                   ),
-                if (!isOauthEnable.value && !isPasswordLoginEnable.value && !isPasskeyEnable.value)
+                if (!oauthEnabled && !passwordEnabled && !isPasskeyEnable.value)
                   Center(child: Text(context.t.login_disabled)),
                 if (!managedServer)
                   ImmichTextButton(
                     labelText: context.t.back,
                     icon: Icons.arrow_back,
                     variant: ImmichVariant.ghost,
-                    onPressed: () => serverEndpoint.value = null,
+                    onPressed: () {
+                      requestSerial.value++;
+                      serverEndpoint.value = null;
+                      loginFeatures.value = null;
+                    },
                   ),
               ],
             ),

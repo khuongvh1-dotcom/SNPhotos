@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:device_info_plus/device_info_plus.dart';
+import 'package:http/http.dart' as http;
 import 'package:immich_mobile/domain/models/store.model.dart';
 import 'package:immich_mobile/entities/store.entity.dart';
 import 'package:immich_mobile/gallery/gallery_app_header.dart';
@@ -48,13 +49,15 @@ class ApiService {
   late PasskeysApi passkeysApi;
   late ConfigPublicApi configPublicApi;
 
-  ApiService() {
+  static Future<ApiService> create() async => ApiService._(await galleryAppHeaders());
+
+  ApiService._(Map<String, String> headers) {
     // The below line ensures that the api clients are initialized when the service is instantiated
     // This is required to avoid late initialization errors when the clients are access before the endpoint is resolved
     setEndpoint('');
-    unawaited(galleryAppHeaders().then((headers) => headers.forEach(_apiClient.addDefaultHeader)));
+    headers.forEach(_apiClient.addDefaultHeader);
   }
-  final _log = Logger("ApiService");
+  static final _log = Logger("ApiService");
 
   Future<void> updateHeaders() async {
     await NetworkRepository.setHeaders(getRequestHeaders(), getServerUrls());
@@ -109,31 +112,25 @@ class ApiService {
   ///  host   - required
   ///  port   - optional (default: based on schema)
   ///  path   - optional
-  Future<String> resolveEndpoint(String serverUrl) async {
-    String url = normalizeServerUrl(serverUrl);
+  Future<String> resolveEndpoint(String serverUrl) => discoverEndpoint(serverUrl, NetworkRepository.client);
 
-    // Check for /.well-known/immich
-    final wellKnownEndpoint = await _getWellKnownEndpoint(url);
-    if (wellKnownEndpoint.isNotEmpty) {
-      url = normalizeServerUrl(wellKnownEndpoint);
+  static Future<String> discoverEndpoint(String serverUrl, http.Client client) async {
+    final base = normalizeServerUrl(serverUrl);
+    final advertised = await _getWellKnownEndpoint(base, client);
+    final fallback = base.endsWith('/api') ? base : '$base/api';
+    for (final endpoint in {if (advertised.isNotEmpty) normalizeServerUrl(advertised), fallback}) {
+      if (await _isEndpointAvailable(endpoint, client)) {
+        return endpoint;
+      }
     }
-
-    if (!await _isEndpointAvailable(url)) {
-      throw ApiException(503, "Server is not reachable");
-    }
-
-    // Otherwise, assume the URL provided is the api endpoint
-    return url;
+    throw ApiException(503, "Server is not reachable");
   }
 
-  Future<bool> _isEndpointAvailable(String serverUrl) async {
-    final endpoint = serverUrl.endsWith('/api') ? serverUrl : '$serverUrl/api';
-
-    // Probe with a throwaway client so the shared client keeps pointing at the active endpoint
-    final probeClient = ApiClient(basePath: endpoint)..client = NetworkRepository.client;
-
+  static Future<bool> _isEndpointAvailable(String endpoint, http.Client client) async {
+    final probeClient = ApiClient(basePath: endpoint)..client = client;
     try {
-      await ServerApi(probeClient).pingServer().timeout(const Duration(seconds: 5));
+      final response = await ServerApi(probeClient).pingServer().timeout(const Duration(seconds: 5));
+      return response?.res == 'pong';
     } on TimeoutException catch (_) {
       return false;
     } on SocketException catch (_) {
@@ -142,24 +139,24 @@ class ApiService {
       _log.severe("Error while checking server availability", error, stackTrace);
       return false;
     }
-    return true;
   }
 
-  Future<String> _getWellKnownEndpoint(String baseUrl) async {
+  static Future<String> _getWellKnownEndpoint(String baseUrl, http.Client client) async {
     try {
-      final res = await NetworkRepository.client
-          .get(Uri.parse("$baseUrl/.well-known/immich"))
-          .timeout(const Duration(seconds: 5));
+      final res = await client.get(Uri.parse("$baseUrl/.well-known/immich")).timeout(const Duration(seconds: 5));
 
       if (res.statusCode == 200) {
         final data = jsonDecode(res.body);
-        final endpoint = data['api']['endpoint'].toString();
+        final endpoint = data['api']['endpoint'] as String;
 
-        if (endpoint.startsWith('/')) {
-          // Full URL is relative to base
-          return "$baseUrl$endpoint";
+        if (endpoint.isEmpty) {
+          return '';
         }
-        return endpoint;
+        // A self-hosted instance can advertise "/api" relative to its mount path.
+        if (endpoint.startsWith('/')) {
+          return '$baseUrl$endpoint';
+        }
+        return Uri.parse('$baseUrl/').resolve(endpoint).toString();
       }
     } catch (e) {
       dPrint(() => "Could not locate /.well-known/immich at $baseUrl");

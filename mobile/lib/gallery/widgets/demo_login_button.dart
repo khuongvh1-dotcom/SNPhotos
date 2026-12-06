@@ -43,10 +43,8 @@ class GalleryDemoLoginButton extends HookConsumerWidget {
         // Invalidate all api repository provider instance to take into account the demo endpoint and access token.
         invalidateAllApiRepositoryProviders(ref);
 
-        // Read the notifiers now, after the invalidation (the auth notifier depends on those repositories,
-        // so one read before it is stale) and before getServerInfo(). That call updates serverInfoProvider,
-        // which the login form watches; the form builds a new GlobalKey for its Form on every build, so the
-        // rebuild recreates everything inside the Form, this button included, and [ref] is dead after it.
+        // Read the refreshed notifiers before awaiting server metadata. The form can be removed
+        // while the request is in flight.
         final authNotifier = ref.read(authProvider.notifier);
         final serverInfoNotifier = ref.read(serverInfoProvider.notifier);
 

@@ -16,17 +16,7 @@ class LoginPage extends HookWidget {
 
   @override
   Widget build(BuildContext context) {
-    final appVersion = useState('0.0.0');
-
-    Future<void> getAppInfo() async {
-      final PackageInfo packageInfo = await PackageInfo.fromPlatform();
-      appVersion.value = packageInfo.version;
-    }
-
-    useEffect(() {
-      unawaited(getAppInfo());
-      return null;
-    });
+    final package = useFuture(useMemoized(() => PackageInfo.fromPlatform())).data;
 
     return Scaffold(
       body: LoginForm(),
@@ -38,14 +28,15 @@ class LoginPage extends HookWidget {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Text(
-                  'v${appVersion.value}',
-                  style: TextStyle(
-                    color: context.colorScheme.onSurfaceSecondary,
-                    fontWeight: FontWeight.bold,
-                    fontFamily: "GoogleSansCode",
+                if (package != null)
+                  Text(
+                    'v${package.version} (${package.buildNumber})',
+                    style: TextStyle(
+                      color: context.colorScheme.onSurfaceSecondary,
+                      fontWeight: FontWeight.bold,
+                      fontFamily: "GoogleSansCode",
+                    ),
                   ),
-                ),
                 const Text(' '),
                 GestureDetector(
                   child: Text(

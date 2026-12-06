@@ -55,7 +55,7 @@ abstract final class Bootstrap {
   }) async {
     await NetworkRepository.init();
 
-    final apiService = ApiService();
+    final apiService = await ApiService.create();
     final (dataController, loggerDatabaseWasRecreated) = await DataController.init(
       apiService: apiService,
       disableStoreWatching: disableStoreWatching,

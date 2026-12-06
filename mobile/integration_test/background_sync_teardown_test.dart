@@ -33,7 +33,8 @@ void main() {
   setUp(() async {
     await workerManagerPatch.init(dynamicSpawning: true);
     server = await FakeImmichServer.start();
-    await ApiService().resolveAndSetEndpoint(server.endpoint);
+    final apiService = await ApiService.create();
+    await apiService.resolveAndSetEndpoint(server.endpoint);
     await drift.delete(drift.userEntity).go();
     await Store.delete(StoreKey.syncMigrationStatus);
   });

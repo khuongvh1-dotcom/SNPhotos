@@ -44,6 +44,7 @@ workflows:
         script: |
           set -euo pipefail
           export PATH="$(brew --prefix gnu-sed)/libexec/gnubin:$(brew --prefix coreutils)/libexec/gnubin:$PATH"
+          export FORK_VERSION="$SNPHOTOS_IOS_VERSION"
           source branding/scripts/apply-branding.sh
           BUNDLE_ID="$SNPHOTOS_BUNDLE_ID"
           SHARED_GROUP="$SNPHOTOS_APP_GROUP"
@@ -56,14 +57,27 @@ workflows:
           python3 - <<'PY'
           import os
           import plistlib
+          import re
           from pathlib import Path
 
           version = os.environ["SNPHOTOS_IOS_VERSION"]
+          build = os.environ["BUILD_NUMBER"]
+          assert re.fullmatch(r"\d+\.\d+\.\d+", version) and re.fullmatch(r"[1-9]\d*", build)
+          pubspec = Path("mobile/pubspec.yaml")
+          text, count = re.subn(r"(?m)^version: .+$", f"version: {version}+{build}", pubspec.read_text())
+          assert count == 1, "Missing Flutter version"
+          pubspec.write_text(text)
+          project = Path("mobile/ios/Runner.xcodeproj/project.pbxproj")
+          text = project.read_text()
+          for setting, value in (("MARKETING_VERSION", version), ("CURRENT_PROJECT_VERSION", build)):
+              text, count = re.subn(rf"(?m)^(\s*{setting} = )[^;]+;", rf"\g<1>{value};", text)
+              assert count > 0, f"Missing Xcode setting {setting}"
+          project.write_text(text)
           for target in ("Runner", "ShareExtension", "WidgetExtension"):
               path = Path("mobile/ios") / target / "Info.plist"
               info = plistlib.loads(path.read_bytes())
               info["CFBundleShortVersionString"] = version
-              info["CFBundleVersion"] = os.environ["BUILD_NUMBER"]
+              info["CFBundleVersion"] = build
               path.write_bytes(plistlib.dumps(info, sort_keys=False))
           PY
       - name: Generate SDK, Dart, Swift and native bindings
@@ -78,6 +92,7 @@ workflows:
         script: |
           set -euo pipefail
           xcode-project use-profiles --project mobile/ios/Runner.xcodeproj --archive-method ad-hoc
+          plutil -replace manageAppVersionAndBuildNumber -bool NO "$HOME/export_options.plist"
       - name: Build full SNPhotos iOS IPA
         script: |
           set -euo pipefail
@@ -92,16 +107,25 @@ workflows:
       - name: Verify app and extensions in the signed IPA
         script: |
           set -euo pipefail
+          shopt -s nullglob
           ipa=(mobile/build/ios/ipa/*.ipa)
           test "${#ipa[@]}" -eq 1
           unpacked="$(mktemp -d)"
           unzip -q "${ipa[0]}" -d "$unpacked"
           app=("$unpacked"/Payload/*.app)
+          test "${#app[@]}" -eq 1
           for bundle in "${app[0]}" "${app[0]}"/PlugIns/ShareExtension.appex "${app[0]}"/PlugIns/WidgetExtension.appex; do
+            version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$bundle/Info.plist")
+            build=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$bundle/Info.plist")
+            echo "$(basename "$bundle") $version ($build)"
+            test "$version" = "$SNPHOTOS_IOS_VERSION"
+            test "$build" = "$BUILD_NUMBER"
             codesign --verify --strict "$bundle"
             codesign -d --entitlements :- "$bundle" > "$unpacked/entitlements.plist"
             /usr/libexec/PlistBuddy -c 'Print :com.apple.security.application-groups' \
               "$unpacked/entitlements.plist" | grep -F "$SNPHOTOS_APP_GROUP"
           done
+          mkdir -p mobile/build/ios/verified
+          cp "${ipa[0]}" "mobile/build/ios/verified/SNPhotos-Staging-$SNPHOTOS_IOS_VERSION-$BUILD_NUMBER.ipa"
     artifacts:
-      - mobile/build/ios/ipa/*.ipa
+      - mobile/build/ios/verified/*.ipa

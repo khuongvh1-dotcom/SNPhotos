@@ -14,4 +14,15 @@ void main() {
 
     expect(await galleryAppHeaders(), {'x-gallery-app': '5.4.0'});
   });
+
+  test('still identifies the fork if the native app version is empty', () async {
+    PackageInfo.setMockInitialValues(
+      appName: 'SNPhotos',
+      packageName: 'staging',
+      version: '',
+      buildNumber: '42',
+      buildSignature: '',
+    );
+    expect((await galleryAppHeaders())[kGalleryAppHeader], isNotEmpty);
+  });
 }

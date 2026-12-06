@@ -17,7 +17,7 @@ class ServerInfoNotifier extends StateNotifier<ServerInfo> {
     : super(
         const ServerInfo(
           serverVersion: ServerVersion(major: 0, minor: 0, patch: 0),
-          serverFeatures: ServerFeatures(map: true, trash: true, oauthEnabled: false, passwordLogin: true),
+          serverFeatures: ServerFeatures(map: true, trash: true, oauthEnabled: false, passwordLogin: false),
           serverConfig: ServerConfig(
             trashDays: 30,
             oauthButtonText: '',
@@ -40,21 +40,22 @@ class ServerInfoNotifier extends StateNotifier<ServerInfo> {
     return state;
   }
 
-  Future<void> getServerVersion() async {
+  Future<ServerVersion?> getServerVersion() async {
     try {
       final serverVersion = await _serverInfoService.getServerVersion();
 
       // using isClientOutOfDate since that will show to users regardless of if they are an admin
       if (serverVersion == null) {
         state = state.copyWith(versionStatus: VersionStatus.error);
-        return;
+        return null;
       }
 
       await _checkServerVersionMismatch(serverVersion);
+      return serverVersion;
     } catch (e, stackTrace) {
       _log.severe("Failed to get server version", e, stackTrace);
       state = state.copyWith(versionStatus: VersionStatus.error);
-      return;
+      return null;
     }
   }
 
@@ -82,20 +83,20 @@ class ServerInfoNotifier extends StateNotifier<ServerInfo> {
     unawaited(_checkServerVersionMismatch(serverVersion, latestVersion: latestVersion));
   }
 
-  Future<void> getServerFeatures() async {
+  Future<ServerFeatures?> getServerFeatures() async {
     final serverFeatures = await _serverInfoService.getServerFeatures();
-    if (serverFeatures == null) {
-      return;
+    if (serverFeatures != null) {
+      state = state.copyWith(serverFeatures: serverFeatures);
     }
-    state = state.copyWith(serverFeatures: serverFeatures);
+    return serverFeatures;
   }
 
-  Future<void> getServerConfig() async {
+  Future<ServerConfig?> getServerConfig() async {
     final serverConfig = await _serverInfoService.getServerConfig();
-    if (serverConfig == null) {
-      return;
+    if (serverConfig != null) {
+      state = state.copyWith(serverConfig: serverConfig);
     }
-    state = state.copyWith(serverConfig: serverConfig);
+    return serverConfig;
   }
 }
 
