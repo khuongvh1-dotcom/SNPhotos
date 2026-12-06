@@ -22,16 +22,16 @@ extension WidgetError: LocalizedError {
   public var errorDescription: String? {
     switch self {
     case .noLogin:
-      return "Login to Immich"
+      return String(localized: "Login to Immich")
 
     case .fetchFailed:
-      return "Unable to connect to Immich"
+      return String(localized: "Unable to connect to Immich")
 
     case .albumNotFound:
-      return "Album not found"
+      return String(localized: "Album not found")
 
     case .noAssetsAvailable:
-      return "No assets available"
+      return String(localized: "No assets available")
     }
   }
 }

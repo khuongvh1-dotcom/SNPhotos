@@ -1,6 +1,21 @@
 import 'package:immich_mobile/constants/enums.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
 
+enum AlbumGroupMode {
+  none,
+  year,
+  owner;
+
+  bool availableFor(AlbumSortMode sort) =>
+      this != year || (sort != AlbumSortMode.created && sort != AlbumSortMode.lastModified);
+
+  String label(Translations t) => switch (this) {
+    none => t.group_no,
+    year => t.group_year,
+    owner => t.group_owner,
+  };
+}
+
 // Store index allows us to re-arrange the values without affecting the saved prefs
 enum AlbumSortMode {
   title(1, SortOrder.asc),

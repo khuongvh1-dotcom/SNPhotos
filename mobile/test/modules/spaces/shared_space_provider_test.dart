@@ -4,18 +4,14 @@ import 'package:immich_mobile/domain/models/config/app_config.dart';
 import 'package:immich_mobile/domain/models/config/nav_config.dart';
 import 'package:immich_mobile/domain/models/user.model.dart';
 import 'package:immich_mobile/domain/services/user.service.dart';
-import 'package:immich_mobile/pages/library/spaces/space_member_selection.page.dart';
 import 'package:immich_mobile/providers/gallery_nav/gallery_tab_enum.dart';
 import 'package:immich_mobile/providers/infrastructure/settings.provider.dart';
-import 'package:immich_mobile/providers/infrastructure/user.provider.dart';
 import 'package:immich_mobile/providers/shared_space.provider.dart';
 import 'package:immich_mobile/providers/user.provider.dart';
 import 'package:immich_mobile/repositories/shared_space_api.repository.dart';
 import 'package:immich_mobile/utils/semver.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:openapi/api.dart' as api;
-
-import '../../infrastructure/repository.mock.dart';
 
 class MockSharedSpaceApiRepository extends Mock implements SharedSpaceApiRepository {}
 
@@ -221,63 +217,6 @@ void main() {
       expect(result2.length, equals(2));
       expect(result2[1].name, equals('New Space'));
       verify(() => mockRepo.getAll()).called(2);
-    });
-  });
-
-  group('spaceMemberCandidatesProvider', () {
-    test('fetches users from API and excludes current user', () async {
-      final mockUserApiRepo = MockUserApiRepository();
-      final mockCurrentUser = MockCurrentUserProvider(
-        UserDto(id: 'user-1', name: 'Alice', email: 'alice@test.com', isAdmin: false, profileChangedAt: DateTime(2024)),
-      );
-
-      final allUsers = [
-        UserDto(id: 'user-1', name: 'Alice', email: 'alice@test.com', isAdmin: false, profileChangedAt: DateTime(2024)),
-        UserDto(id: 'user-2', name: 'Bob', email: 'bob@test.com', isAdmin: false, profileChangedAt: DateTime(2024)),
-        UserDto(
-          id: 'user-3',
-          name: 'Charlie',
-          email: 'charlie@test.com',
-          isAdmin: false,
-          profileChangedAt: DateTime(2024),
-        ),
-      ];
-      when(() => mockUserApiRepo.getAll()).thenAnswer((_) async => List.from(allUsers));
-
-      final container = _container(
-        overrides: [
-          userApiRepositoryProvider.overrideWithValue(mockUserApiRepo),
-          currentUserProvider.overrideWith((ref) => mockCurrentUser),
-        ],
-      );
-
-      final result = await container.read(spaceMemberCandidatesProvider.future);
-
-      expect(result.length, equals(2));
-      expect(result.any((u) => u.id == 'user-1'), isFalse);
-      expect(result.any((u) => u.id == 'user-2'), isTrue);
-      expect(result.any((u) => u.id == 'user-3'), isTrue);
-    });
-
-    test('returns all users when no current user', () async {
-      final mockUserApiRepo = MockUserApiRepository();
-
-      final allUsers = [
-        UserDto(id: 'user-1', name: 'Alice', email: 'alice@test.com', isAdmin: false, profileChangedAt: DateTime(2024)),
-        UserDto(id: 'user-2', name: 'Bob', email: 'bob@test.com', isAdmin: false, profileChangedAt: DateTime(2024)),
-      ];
-      when(() => mockUserApiRepo.getAll()).thenAnswer((_) async => List.from(allUsers));
-
-      final container = _container(
-        overrides: [
-          userApiRepositoryProvider.overrideWithValue(mockUserApiRepo),
-          currentUserProvider.overrideWith((ref) => MockCurrentUserProvider()),
-        ],
-      );
-
-      final result = await container.read(spaceMemberCandidatesProvider.future);
-
-      expect(result.length, equals(2));
     });
   });
 

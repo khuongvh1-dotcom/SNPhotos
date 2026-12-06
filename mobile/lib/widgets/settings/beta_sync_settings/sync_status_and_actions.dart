@@ -59,7 +59,7 @@ class _SyncStatusAndActionsState extends ConsumerState<SyncStatusAndActions> {
             return;
           }
 
-          context.scaffoldMessenger.showSnackBar(const SnackBar(content: Text('Database file not found')));
+          context.scaffoldMessenger.showSnackBar(SnackBar(content: Text(context.t.snphotos_mobile_db_missing)));
           return;
         }
 
@@ -75,7 +75,7 @@ class _SyncStatusAndActionsState extends ConsumerState<SyncStatusAndActions> {
         final size = MediaQuery.of(context).size;
         await Share.shareXFiles(
           [XFile(exportFile.path)],
-          text: 'Immich Database Export',
+          text: 'Immich · ${context.t.export_database}',
           sharePositionOrigin: Rect.fromPoints(Offset.zero, Offset(size.width / 3, size.height)),
         );
 
@@ -89,13 +89,15 @@ class _SyncStatusAndActionsState extends ConsumerState<SyncStatusAndActions> {
           return;
         }
 
-        context.scaffoldMessenger.showSnackBar(const SnackBar(content: Text('Database exported successfully')));
+        context.scaffoldMessenger.showSnackBar(SnackBar(content: Text(context.t.snphotos_mobile_db_exported)));
       } catch (e) {
         if (!context.mounted) {
           return;
         }
 
-        context.scaffoldMessenger.showSnackBar(SnackBar(content: Text('Failed to export database: $e')));
+        context.scaffoldMessenger.showSnackBar(
+          SnackBar(content: Text('${context.t.snphotos_mobile_db_export_error}\n$e')),
+        );
       }
     }
 
@@ -200,7 +202,7 @@ class _SyncStatusAndActionsState extends ConsumerState<SyncStatusAndActions> {
         ),
         if (CurrentPlatform.isIOS && serverVersion.supports(.cloudIdMetadata))
           SettingListTile(
-            title: 'Sync Cloud Ids',
+            title: context.t.snphotos_mobile_sync_cloud_ids,
             leading: const Icon(Icons.cloud_circle_rounded),
             subtitle: context.t.tap_to_run_job,
             trailing: _SyncStatusIcon(status: ref.watch(syncStatusProvider).cloudIdSyncStatus),
@@ -416,7 +418,7 @@ class _SyncStatsCounts extends ConsumerWidget {
                       ),
                     ),
                     loading: () => const CircularProgressIndicator(),
-                    error: (e, st) => Text('Error: $e'),
+                    error: (e, st) => Text('${context.t.error}: $e'),
                   );
                 },
               ),

@@ -11,7 +11,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/constants/locales.dart';
 import 'package:immich_mobile/data/db/main/database.dart';
-import 'package:immich_mobile/domain/models/album/album.model.dart';
 import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
 import 'package:immich_mobile/domain/models/settings_key.dart';
 import 'package:immich_mobile/domain/models/space_album.model.dart';
@@ -29,9 +28,7 @@ import 'package:immich_mobile/pages/library/spaces/space_albums.page.dart';
 import 'package:immich_mobile/presentation/widgets/images/thumbnail.widget.dart';
 import 'package:immich_mobile/presentation/widgets/spaces/space_album_folder_card.widget.dart';
 import 'package:immich_mobile/providers/background_sync.provider.dart';
-import 'package:immich_mobile/providers/infrastructure/album.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/asset.provider.dart';
-import 'package:immich_mobile/providers/infrastructure/remote_album.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/space_album.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/space_album_actions.dart';
 import 'package:immich_mobile/repositories/album_api_repository.dart';
@@ -76,24 +73,6 @@ class MockSpaceAlbumActions extends Mock implements SpaceAlbumActions {}
 /// resolved, not just this level's.
 class MockAssetService extends Mock implements AssetService {}
 
-/// "New album" (createAlbum) tests stub `remoteAlbumProvider`'s `createAlbum` call directly,
-/// mirroring how the folder-CRUD tests above stub `spaceAlbumActionsProvider` with a mock of the
-/// whole facade rather than its sub-dependencies: overriding `remoteAlbumServiceProvider` alone
-/// would still require a logged-in `currentUserProvider` (the real notifier's `createAlbum`
-/// throws "User not logged in" otherwise), which is irrelevant to what these tests assert.
-class _StubRemoteAlbumNotifier extends RemoteAlbumNotifier {
-  _StubRemoteAlbumNotifier(this._createAlbum);
-
-  final Future<RemoteAlbum?> Function(String title) _createAlbum;
-
-  @override
-  RemoteAlbumState build() => const RemoteAlbumState(albums: []);
-
-  @override
-  Future<RemoteAlbum?> createAlbum({required String title, String? description, List<String> assetIds = const []}) =>
-      _createAlbum(title);
-}
-
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
@@ -132,22 +111,6 @@ RemoteAsset _remoteAsset({required String id}) => RemoteAsset(
   createdAt: DateTime(2024, 1, 1),
   updatedAt: DateTime(2024, 1, 1),
   isEdited: false,
-);
-
-/// "New album" (createAlbum) fixture — the album `_StubRemoteAlbumNotifier.createAlbum` resolves
-/// with, standing in for what `remoteAlbumProvider.notifier.createAlbum` would return on success.
-RemoteAlbum _newAlbumFixture(String id) => RemoteAlbum(
-  id: id,
-  name: 'New Album',
-  ownerId: 'owner-1',
-  description: '',
-  createdAt: DateTime(2026, 1, 1),
-  updatedAt: DateTime(2026, 1, 1),
-  isActivityEnabled: false,
-  order: AlbumAssetOrder.desc,
-  assetCount: 0,
-  ownerName: 'Test User',
-  isShared: false,
 );
 
 /// Task 10 (U-*) test fixture — positional (id, name), matching the plan's brief verbatim.
@@ -1569,9 +1532,8 @@ void main() {
     tester,
   ) async {
     final actions = MockSpaceAlbumActions();
-    when(
-      () => actions.createFolder(any(), any(), parentId: any(named: 'parentId')),
-    ).thenThrow(ApiException(400, apiErrorBody('A folder with that name already exists here')));
+    when(() => actions.createFolder(any(), any(), parentId: any(named: 'parentId')))
+        .thenThrow(ApiException(400, apiErrorBody('A folder with that name already exists here')));
 
     await pumpPage(
       tester,
@@ -1596,9 +1558,8 @@ void main() {
     tester,
   ) async {
     final actions = MockSpaceAlbumActions();
-    when(
-      () => actions.moveFolder(any(), any(), any()),
-    ).thenThrow(ApiException(400, apiErrorBody('Folder nesting is limited to 10 levels (this would be 11)')));
+    when(() => actions.moveFolder(any(), any(), any()))
+        .thenThrow(ApiException(400, apiErrorBody('Folder nesting is limited to 10 levels (this would be 11)')));
 
     await pumpPage(
       tester,
@@ -1621,9 +1582,8 @@ void main() {
 
   testWidgets('M-5: an unrecognized failure still falls back to the generic per-action error', (tester) async {
     final actions = MockSpaceAlbumActions();
-    when(
-      () => actions.renameFolder(any(), any(), any()),
-    ).thenThrow(ApiException(500, apiErrorBody('Internal server error')));
+    when(() => actions.renameFolder(any(), any(), any()))
+        .thenThrow(ApiException(500, apiErrorBody('Internal server error')));
 
     await pumpPage(
       tester,
@@ -1645,75 +1605,40 @@ void main() {
   });
 
   // ---------------------------------------------------------------------
-  // "New album" (createAlbum) — creates the album, then links it into the
-  // CURRENT folder (mirrors web's handleCreateAlbum). Creation and the
-  // subsequent link are two DIFFERENT failure domains: a link failure after
-  // a successful creation must never claim creation itself failed — the
-  // album already exists (unlinked, invisible in the space), and a
-  // "creation failed" toast would tempt a retry that creates a duplicate.
-  // ---------------------------------------------------------------------
-
-  testWidgets('New album: creation failing shows the create-error toast', (tester) async {
+  testWidgets('New album creates directly in the current Space folder', (tester) async {
     final actions = MockSpaceAlbumActions();
-
+    when(() => actions.create(spaceId, 'Trips', folderId: 'folder-1')).thenAnswer((_) async {});
     await pumpPage(
       tester,
-      folders: const [],
+      folders: [folder('folder-1', 'Events')],
       albums: const [],
-      overrides: [
-        spaceAlbumActionsProvider.overrideWithValue(actions),
-        remoteAlbumProvider.overrideWith(() => _StubRemoteAlbumNotifier((_) async => throw Exception('boom'))),
-      ],
+      folderId: 'folder-1',
+      overrides: [spaceAlbumActionsProvider.overrideWithValue(actions)],
     );
-
     await tester.tap(find.byKey(const Key('space-albums-new-album-action')));
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const Key('space-album-folder-name-field')), 'Trips');
     await tester.tap(find.byKey(const Key('space-album-folder-name-confirm')));
     await tester.pumpAndSettle();
-
-    expect(find.text('Unable to create album'), findsOneWidget);
+    verify(() => actions.create(spaceId, 'Trips', folderId: 'folder-1')).called(1);
     verifyNever(() => actions.link(any(), any(), folderId: any(named: 'folderId')));
-
-    await settleToast(tester);
   });
 
-  testWidgets(
-    'New album: creation succeeds but the space-link fails shows a link-specific toast, not the create-error one',
-    (tester) async {
-      final actions = MockSpaceAlbumActions();
-      when(() => actions.link(any(), any(), folderId: any(named: 'folderId'))).thenThrow(Exception('link failed'));
-
-      var createCallCount = 0;
-      await pumpPage(
-        tester,
-        folders: const [],
-        albums: const [],
-        overrides: [
-          spaceAlbumActionsProvider.overrideWithValue(actions),
-          remoteAlbumProvider.overrideWith(
-            () => _StubRemoteAlbumNotifier((_) async {
-              createCallCount++;
-              return _newAlbumFixture('new-album-1');
-            }),
-          ),
-        ],
-      );
-
-      await tester.tap(find.byKey(const Key('space-albums-new-album-action')));
-      await tester.pumpAndSettle();
-      await tester.enterText(find.byKey(const Key('space-album-folder-name-field')), 'Trips');
-      await tester.tap(find.byKey(const Key('space-album-folder-name-confirm')));
-      await tester.pumpAndSettle();
-
-      expect(find.text('Album created, but could not be linked to this space'), findsOneWidget);
-      expect(find.text('Unable to create album'), findsNothing);
-      verify(() => actions.link(spaceId, ['new-album-1'], folderId: null)).called(1);
-      // A link failure must never trigger a create retry, which would silently leave a
-      // duplicate album behind — exactly one create call for one dialog confirmation.
-      expect(createCallCount, 1);
-
-      await settleToast(tester);
-    },
-  );
+  testWidgets('New album reports a failed Space creation', (tester) async {
+    final actions = MockSpaceAlbumActions();
+    when(() => actions.create(spaceId, 'Trips', folderId: null)).thenThrow(Exception('failed'));
+    await pumpPage(
+      tester,
+      folders: const [],
+      albums: const [],
+      overrides: [spaceAlbumActionsProvider.overrideWithValue(actions)],
+    );
+    await tester.tap(find.byKey(const Key('space-albums-new-album-action')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('space-album-folder-name-field')), 'Trips');
+    await tester.tap(find.byKey(const Key('space-album-folder-name-confirm')));
+    await tester.pumpAndSettle();
+    expect(find.text('Unable to create album'), findsOneWidget);
+    await settleToast(tester);
+  });
 }

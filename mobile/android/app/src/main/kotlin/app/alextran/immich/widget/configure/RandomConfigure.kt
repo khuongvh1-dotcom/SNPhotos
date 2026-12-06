@@ -25,6 +25,7 @@ import androidx.glance.appwidget.state.getAppWidgetState
 import androidx.glance.appwidget.state.updateAppWidgetState
 import androidx.glance.state.PreferencesGlanceStateDefinition
 import app.alextran.immich.widget.ImageDownloadWorker
+import app.alextran.immich.R
 import app.alextran.immich.widget.ImmichAPI
 import app.alextran.immich.widget.model.*
 import kotlinx.coroutines.launch
@@ -82,7 +83,7 @@ fun RandomConfiguration(context: Context, appWidgetId: Int, glanceId: GlanceId, 
 
     val currentState = getAppWidgetState(context, PreferencesGlanceStateDefinition, glanceId)
     val currentAlbumId = currentState[kSelectedAlbum] ?: "NONE"
-    val currentAlbumName = currentState[kSelectedAlbumName] ?: "None"
+    val currentAlbumName = currentState[kSelectedAlbumName] ?: context.getString(R.string.widget_none)
     var albumItems: List<DropdownItem>
 
     try {
@@ -98,7 +99,7 @@ fun RandomConfiguration(context: Context, appWidgetId: Int, glanceId: GlanceId, 
       albumItems = listOf(DropdownItem(currentAlbumName, currentAlbumId))
     }
 
-    availableAlbums = listOf(DropdownItem("None", "NONE"), DropdownItem("Favorites", "FAVORITES")) + albumItems
+    availableAlbums = listOf(DropdownItem(context.getString(R.string.widget_none), "NONE"), DropdownItem(context.getString(R.string.widget_favorites), "FAVORITES")) + albumItems
 
     // load selected configuration
     val albumEntity = availableAlbums.firstOrNull { it.id == currentAlbumId }
@@ -121,7 +122,7 @@ fun RandomConfiguration(context: Context, appWidgetId: Int, glanceId: GlanceId, 
   Scaffold(
     topBar = {
       TopAppBar (
-        title = { Text("Widget Configuration") },
+        title = { Text(context.getString(R.string.widget_configuration)) },
         actions = {
           IconButton(onClick = {
             scope.launch {
@@ -129,7 +130,7 @@ fun RandomConfiguration(context: Context, appWidgetId: Int, glanceId: GlanceId, 
               onDone()
             }
           }) {
-            Icon(Icons.Default.Check, contentDescription = "Close", tint = MaterialTheme.colorScheme.primary)
+            Icon(Icons.Default.Check, contentDescription = context.getString(R.string.widget_close), tint = MaterialTheme.colorScheme.primary)
           }
         }
       )
@@ -144,10 +145,10 @@ fun RandomConfiguration(context: Context, appWidgetId: Int, glanceId: GlanceId, 
       Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         when (state) {
           WidgetConfigState.LOADING -> CircularProgressIndicator(modifier = Modifier.size(48.dp))
-          WidgetConfigState.LOG_IN -> Text("You must log in inside the Immich App to configure this widget.")
+          WidgetConfigState.LOG_IN -> Text(context.getString(R.string.widget_login_to_configure))
           else -> {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-              Text("View a random image from your library or a specific album.", style = MaterialTheme.typography.bodyMedium)
+              Text(context.getString(R.string.random_widget_description), style = MaterialTheme.typography.bodyMedium)
 
               // no connection warning
               if (state == WidgetConfigState.NO_CONNECTION) {
@@ -161,12 +162,12 @@ fun RandomConfiguration(context: Context, appWidgetId: Int, glanceId: GlanceId, 
                 ) {
                   Icon(
                     imageVector = Icons.Default.Warning,
-                    contentDescription = "Warning",
+                    contentDescription = context.getString(R.string.widget_warning),
                     modifier = Modifier.size(24.dp)
                   )
                   Spacer(modifier = Modifier.width(12.dp))
                   Text(
-                    text = "No connection to the server is available. Please try again later.",
+                    text = context.getString(R.string.widget_offline),
                     style = MaterialTheme.typography.bodyMedium
                   )
                 }
@@ -179,7 +180,7 @@ fun RandomConfiguration(context: Context, appWidgetId: Int, glanceId: GlanceId, 
                   .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
               ) {
-                Text("Album")
+                Text(context.getString(R.string.widget_album))
                 Dropdown(
                   items = availableAlbums,
                   selectedItem = selectedAlbum,
@@ -192,7 +193,7 @@ fun RandomConfiguration(context: Context, appWidgetId: Int, glanceId: GlanceId, 
                   horizontalArrangement = Arrangement.SpaceBetween,
                   modifier = Modifier.fillMaxWidth()
                 ) {
-                  Text(text = "Show Album Name")
+                  Text(text = context.getString(R.string.widget_show_album))
                   Switch(
                     checked = showAlbumName,
                     onCheckedChange = { showAlbumName = it },

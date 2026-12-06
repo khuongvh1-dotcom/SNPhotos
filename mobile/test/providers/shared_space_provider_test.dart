@@ -8,19 +8,20 @@ import 'package:openapi/api.dart';
 
 class _MockSharedSpaceApiRepository extends Mock implements SharedSpaceApiRepository {}
 
-SharedSpaceResponseDto _space({required bool canAddMembers}) => SharedSpaceResponseDto(
+SharedSpaceResponseDto _space({required bool emailEnabled}) => SharedSpaceResponseDto(
   createdAt: '2026-01-01T00:00:00.000Z',
   createdById: 'owner',
   id: 'space-1',
   name: 'Space',
   updatedAt: '2026-01-01T00:00:00.000Z',
+  emailInvitationsEnabled: Optional.present(emailEnabled),
   memberManagement: Optional.present(
     SharedSpaceMemberManagementDto(
-      canAddMembers: canAddMembers,
+      canAddMembers: true,
       canChangeRoles: false,
       editorsCanAddMembers: null,
       editorsCanChangeRoles: null,
-      serverEditorsCanAddMembers: canAddMembers,
+      serverEditorsCanAddMembers: false,
       serverEditorsCanChangeRoles: false,
     ),
   ),
@@ -40,11 +41,11 @@ void main() {
   // the app runs. Reopening the page must fetch them again rather than reuse what the first visit loaded.
   test('fetches the space again once nothing watches it any more', () async {
     var canAdd = false;
-    when(() => repository.get('space-1')).thenAnswer((_) async => _space(canAddMembers: canAdd));
+    when(() => repository.get('space-1')).thenAnswer((_) async => _space(emailEnabled: canAdd));
 
     final first = container.listen(sharedSpaceProvider('space-1'), (_, _) {});
     expect(
-      canAddSpaceMembers(await container.read(sharedSpaceProvider('space-1').future), SharedSpaceRole.editor),
+      canAddSpaceMembers(await container.read(sharedSpaceProvider('space-1').future), SharedSpaceRole.spaceAdmin),
       isFalse,
     );
     first.close();
@@ -54,7 +55,7 @@ void main() {
     final second = container.listen(sharedSpaceProvider('space-1'), (_, _) {});
     addTearDown(second.close);
     expect(
-      canAddSpaceMembers(await container.read(sharedSpaceProvider('space-1').future), SharedSpaceRole.editor),
+      canAddSpaceMembers(await container.read(sharedSpaceProvider('space-1').future), SharedSpaceRole.spaceAdmin),
       isTrue,
     );
     verify(() => repository.get('space-1')).called(2);

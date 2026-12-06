@@ -37,6 +37,9 @@ enum SettingsKey<T> {
   albumSortMode<AlbumSortMode>(codec: EnumCodec(AlbumSortMode.values)),
   albumIsReverse<bool>(),
   albumIsGrid<bool>(),
+  albumGroupBy<AlbumGroupMode>(codec: EnumCodec(AlbumGroupMode.values, fallback: AlbumGroupMode.none)),
+  albumGroupDescending<bool>(),
+  albumCollapsedGroups<List<String>>(codec: ListCodec(PrimitiveCodec.string)),
 
   // People
   peopleSortBy<PeopleSortBy>(codec: EnumCodec(PeopleSortBy.values)),

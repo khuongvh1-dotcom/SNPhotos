@@ -4,6 +4,8 @@ import 'package:flutter_hooks/flutter_hooks.dart' hide Store;
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/data/store.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
+import 'package:immich_mobile/gallery/company_providers.dart';
+import 'package:immich_mobile/gallery/company_settings.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
 import 'package:immich_mobile/providers/auth.provider.dart';
 import 'package:immich_mobile/routing/router.dart';
@@ -22,6 +24,7 @@ import 'package:immich_ui/immich_ui.dart';
 
 enum SettingSection {
   advanced(Icons.build_outlined),
+  company(Icons.business_outlined),
   assetViewer(Icons.image_outlined),
   backup(Icons.cloud_upload_outlined),
   freeUpSpace(Icons.cleaning_services_outlined),
@@ -36,6 +39,7 @@ enum SettingSection {
   final IconData icon;
 
   String title(Translations t) => switch (this) {
+    SettingSection.company => t.snphotos_manage_company,
     SettingSection.advanced => t.advanced,
     SettingSection.assetViewer => t.asset_viewer_settings_title,
     SettingSection.backup => t.backup,
@@ -50,6 +54,7 @@ enum SettingSection {
   };
 
   String subtitle(Translations t) => switch (this) {
+    SettingSection.company => t.snphotos_company_library,
     SettingSection.advanced => t.advanced_settings_tile_subtitle,
     SettingSection.assetViewer => t.asset_viewer_settings_subtitle,
     SettingSection.backup => t.backup_settings_subtitle,
@@ -64,6 +69,7 @@ enum SettingSection {
   };
 
   Widget get widget => switch (this) {
+    SettingSection.company => const CompanySettings(),
     SettingSection.advanced => const AdvancedSettings(),
     SettingSection.assetViewer => const AssetViewerSettings(),
     SettingSection.backup => const BackupSettings(),
@@ -80,7 +86,14 @@ enum SettingSection {
   static Iterable<SettingSection> visible(WidgetRef ref) {
     final isLoggedIn = ref.watch(authProvider).isAuthenticated;
     final isPasskeyEnabled = ref.watch(Store.passkeys.enabled()).valueOrNull ?? false;
-    return values.where((section) => section != passkeys || (isLoggedIn && isPasskeyEnabled));
+    final business = isLoggedIn && ref.watch(businessAccountProvider).valueOrNull == true;
+    return values.where(
+      (section) => switch (section) {
+        SettingSection.company => business,
+        SettingSection.passkeys => isLoggedIn && isPasskeyEnabled,
+        _ => true,
+      },
+    );
   }
 
   const SettingSection(this.icon);

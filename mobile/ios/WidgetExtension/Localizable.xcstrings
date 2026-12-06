@@ -1,0 +1,176 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "%lld years ago": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld năm trước"
+          }
+        }
+      }
+    },
+    "1 year ago": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 năm trước"
+          }
+        }
+      }
+    },
+    "Album": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Album"
+          }
+        }
+      }
+    },
+    "Album not found": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không tìm thấy album"
+          }
+        }
+      }
+    },
+    "Always Display in Full Color": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Luôn hiển thị đầy đủ màu sắc"
+          }
+        }
+      }
+    },
+    "Choose an album to show images from": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chọn album chứa ảnh muốn hiển thị"
+          }
+        }
+      }
+    },
+    "Favorites": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yêu thích"
+          }
+        }
+      }
+    },
+    "Login to Immich": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đăng nhập vào Immich"
+          }
+        }
+      }
+    },
+    "Memories": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kỷ niệm"
+          }
+        }
+      }
+    },
+    "No assets available": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chưa có ảnh hoặc video"
+          }
+        }
+      }
+    },
+    "None": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không chọn"
+          }
+        }
+      }
+    },
+    "Random": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ảnh ngẫu nhiên"
+          }
+        }
+      }
+    },
+    "See memories from Immich.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Xem kỷ niệm từ Immich."
+          }
+        }
+      }
+    },
+    "Select Album": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chọn album"
+          }
+        }
+      }
+    },
+    "Show Album Name": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hiện tên album"
+          }
+        }
+      }
+    },
+    "Unable to connect to Immich": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không thể kết nối với Immich"
+          }
+        }
+      }
+    },
+    "View a random image from your library or a specific album.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Xem một ảnh ngẫu nhiên từ thư viện hoặc một album."
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

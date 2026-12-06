@@ -81,7 +81,7 @@ Widget _tabStub(String routeName) => Scaffold(key: Key('tab-$routeName'), body: 
 /// `CreateAlbumRoute` is declared top-level, exactly as in `AppRouter`:
 /// each tab child is a LEAF `AutoRoute` with no `children:`, so a push from a
 /// tab resolves against the top-level declarations and covers the whole shell.
-RootStackRouter _harnessRouter() => RootStackRouter.build(
+RootStackRouter _harnessRouter([List<AutoRoute> extraRoutes = const []]) => RootStackRouter.build(
   routes: [
     AutoRoute(
       initial: true,
@@ -94,6 +94,7 @@ RootStackRouter _harnessRouter() => RootStackRouter.build(
         builder: (_) => const Scaffold(key: Key('pushed-over-shell'), body: SizedBox.shrink()),
       ),
     ),
+    ...extraRoutes,
   ],
 );
 
@@ -138,10 +139,20 @@ class TabShellHarness {
   const TabShellHarness(this.container, this.router);
 }
 
-Future<TabShellHarness> pumpShell(WidgetTester tester, {required bool showSpaces}) async {
-  final container = ProviderContainer(overrides: _overrides(showSpaces: showSpaces));
+Future<TabShellHarness> pumpShell(
+  WidgetTester tester, {
+  required bool showSpaces,
+  List<Override> extraOverrides = const [],
+  List<AutoRoute> extraRoutes = const [],
+}) async {
+  final container = ProviderContainer(
+    overrides: [
+      ..._overrides(showSpaces: showSpaces),
+      ...extraOverrides,
+    ],
+  );
   addTearDown(container.dispose);
-  final router = _harnessRouter();
+  final router = _harnessRouter(extraRoutes);
 
   await tester.pumpWidget(
     EasyLocalization(

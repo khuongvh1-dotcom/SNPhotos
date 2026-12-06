@@ -4,6 +4,8 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/domain/models/settings_key.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
+import 'package:immich_mobile/gallery/invitations/invitation_link.dart';
+import 'package:immich_mobile/gallery/spaces/create_space_dialog.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
 import 'package:immich_mobile/pages/library/spaces/collection_sort.dart';
 import 'package:immich_mobile/presentation/widgets/spaces/space_edit_sheet.widget.dart';
@@ -37,16 +39,18 @@ class SpacesPage extends HookConsumerWidget {
     }, [queryController]);
 
     Future<void> createSpaceDialog() async {
-      final input = await showDialog<({String name, String? description})>(
+      final input = await showDialog<({String name, String? description, String? companyId})>(
         context: context,
-        builder: (_) => const _CreateSpaceDialog(),
+        builder: (_) => const CreateSpaceDialog(),
       );
       if (input == null || !context.mounted) {
         return;
       }
 
       try {
-        await ref.read(sharedSpaceApiRepositoryProvider).create(input.name, description: input.description);
+        await ref
+            .read(sharedSpaceApiRepositoryProvider)
+            .create(input.name, description: input.description, companyId: input.companyId);
         if (context.mounted) {
           ref.invalidate(sharedSpacesProvider);
         }
@@ -144,6 +148,12 @@ class SpacesPage extends HookConsumerWidget {
         // collection tab, which puts its ＋ in the app bar for the same reason
         // that no tab page can own the bottom-right corner.
         actions: [
+          IconButton(
+            key: const Key('spaces-open-invitation'),
+            onPressed: () => context.router.root.push(invitationRoute()),
+            icon: const Icon(Icons.mark_email_unread_outlined),
+            tooltip: context.t.snphotos_open_invitation,
+          ),
           IconButton(
             key: const Key('spaces-create-button'),
             onPressed: createSpaceDialog,
@@ -258,51 +268,6 @@ class SpacesPage extends HookConsumerWidget {
           ),
         ),
       ),
-    );
-  }
-}
-
-class _CreateSpaceDialog extends HookWidget {
-  const _CreateSpaceDialog();
-
-  @override
-  Widget build(BuildContext context) {
-    final name = useState('');
-    final description = useState('');
-    final trimmedName = name.value.trim();
-
-    return AlertDialog(
-      scrollable: true,
-      title: Text(context.t.spaces_create),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          TextField(
-            onChanged: (value) => name.value = value,
-            decoration: InputDecoration(labelText: context.t.name, hintText: context.t.spaces_create_name_hint),
-            autofocus: true,
-          ),
-          const SizedBox(height: 8),
-          TextField(
-            onChanged: (value) => description.value = value,
-            decoration: InputDecoration(
-              labelText: context.t.spaces_create_description_label,
-              hintText: context.t.spaces_create_description_hint,
-            ),
-          ),
-        ],
-      ),
-      actions: [
-        TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(context.t.cancel)),
-        TextButton(
-          onPressed: trimmedName.isEmpty
-              ? null
-              : () =>
-                    Navigator.of(context)
-                        .pop((name: trimmedName, description: description.value.isEmpty ? null : description.value)),
-          child: Text(context.t.create),
-        ),
-      ],
     );
   }
 }

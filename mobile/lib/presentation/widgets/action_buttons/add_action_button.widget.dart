@@ -74,7 +74,7 @@ class _AddActionButtonState extends ConsumerState<AddActionButton> {
   void _openAlbumSelector() {
     final currentAsset = ref.read(assetViewerProvider).currentAsset;
     if (currentAsset == null) {
-      ImmichToast.show(context: context, msg: "Cannot load asset information.", toastType: ToastType.error);
+      ImmichToast.show(context: context, msg: context.t.error_retrieving_asset_information, toastType: ToastType.error);
       return;
     }
 

@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:http/http.dart' as http;
+import 'package:image_picker/image_picker.dart';
 import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
 import 'package:immich_mobile/domain/models/space_album.model.dart';
 import 'package:immich_mobile/gallery/search/search_scope.dart';
@@ -12,13 +14,17 @@ import 'package:immich_mobile/presentation/widgets/spaces/space_album_empty_stat
 import 'package:immich_mobile/presentation/widgets/spaces/space_album_kebab.widget.dart';
 import 'package:immich_mobile/presentation/widgets/timeline/timeline.widget.dart';
 import 'package:immich_mobile/presentation/widgets/timeline/timeline_route_scope.dart';
+import 'package:immich_mobile/providers/api.provider.dart';
 import 'package:immich_mobile/providers/background_sync.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/space_album.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/space_album_actions.dart';
 import 'package:immich_mobile/providers/infrastructure/timeline.provider.dart';
+import 'package:immich_mobile/providers/shared_space.provider.dart';
+import 'package:immich_mobile/providers/user.provider.dart';
 import 'package:immich_mobile/repositories/shared_space_api.repository.dart';
 import 'package:immich_mobile/routing/router.dart';
 import 'package:immich_mobile/widgets/common/immich_toast.dart';
+import 'package:openapi/api.dart';
 
 /// Space Album detail page — pushes a `TimelineRouteScope + Timeline` scoped
 /// to a single shared-space album.
@@ -60,6 +66,38 @@ class _SpaceAlbumDetailPageState extends ConsumerState<SpaceAlbumDetailPage> {
       }
     } catch (_) {
       // Best-effort — the subtitle simply won't render until the name loads.
+    }
+  }
+
+  Future<void> _uploadPhotos() async {
+    final assets = ref.read(apiServiceProvider).assetsApi;
+    var uploaded = 0;
+    try {
+      final selected = await ImagePicker().pickMultipleMedia();
+      for (final item in selected) {
+        final modified = (await item.lastModified()).toUtc();
+        final file = http.MultipartFile('assetData', item.openRead(), await item.length(), filename: item.name);
+        await assets.uploadSpaceAlbumAsset(
+          widget.albumId,
+          widget.spaceId,
+          file,
+          modified,
+          modified,
+          filename: item.name,
+        );
+        uploaded++;
+      }
+      if (mounted && uploaded > 0) {
+        ImmichToast.show(context: context, msg: context.t.upload_success);
+      }
+    } catch (error) {
+      if (mounted) {
+        ImmichToast.show(context: context, msg: error.toString(), toastType: ToastType.error);
+      }
+    } finally {
+      if (mounted && uploaded > 0) {
+        await _triggerSync();
+      }
     }
   }
 
@@ -179,6 +217,11 @@ class _SpaceAlbumDetailPageState extends ConsumerState<SpaceAlbumDetailPage> {
   Widget build(BuildContext context) {
     final albumsAsync = ref.watch(spaceAlbumsProvider(widget.spaceId));
     final album = albumsAsync.valueOrNull?.where((a) => a.id == widget.albumId).firstOrNull;
+    final space = ref.watch(sharedSpaceProvider(widget.spaceId)).valueOrNull;
+    final userId = ref.watch(currentUserProvider)?.id;
+    final role = space?.members.orElse(null)?.where((member) => member.userId == userId).firstOrNull?.role;
+    final canUpload =
+        widget.canEdit || (space?.isCompanySpace.orElse(false) == true && role == SharedSpaceRole.contributor);
 
     return TimelineRouteScope(
       timelineServiceBuilder: (ref, scope, groupBy) => ref
@@ -190,12 +233,13 @@ class _SpaceAlbumDetailPageState extends ConsumerState<SpaceAlbumDetailPage> {
         withGroupingPill: true,
         // Without this an empty album opens on a blank screen, which reads as a failed load.
         // Viewers get the same illustration without the call to action they cannot act on.
-        emptyWidget: SpaceAlbumEmptyState(onAddPhotos: widget.canEdit ? _addPhotos : null),
+        emptyWidget: SpaceAlbumEmptyState(onAddPhotos: canUpload ? _addPhotos : null),
         appBar: SpaceAlbumAppBar(
           canEdit: widget.canEdit,
           album: album,
           spaceName: _spaceName,
-          onAddPhotos: widget.canEdit ? _addPhotos : () {},
+          onUpload: canUpload ? _uploadPhotos : null,
+          onAddPhotos: canUpload ? _addPhotos : null,
           onToggleTimeline: widget.canEdit ? _toggleTimeline : () {},
           onUnlink: widget.canEdit ? _unlink : () {},
         ),
@@ -225,6 +269,7 @@ class SpaceAlbumAppBar extends StatelessWidget {
     this.album,
     this.spaceName,
     this.onAddPhotos,
+    this.onUpload,
     this.onToggleTimeline,
     this.onUnlink,
   });
@@ -238,6 +283,7 @@ class SpaceAlbumAppBar extends StatelessWidget {
 
   /// Called when the editor taps "Add photos" in the kebab.
   final VoidCallback? onAddPhotos;
+  final VoidCallback? onUpload;
 
   /// Called when the editor taps "Show/Hide in timeline" in the kebab.
   final VoidCallback? onToggleTimeline;
@@ -269,6 +315,14 @@ class SpaceAlbumAppBar extends StatelessWidget {
             )
           : null,
       actions: [
+        if (!canEdit && onAddPhotos != null)
+          IconButton(
+            icon: const Icon(Icons.add_photo_alternate_outlined),
+            tooltip: context.t.add_photos,
+            onPressed: onAddPhotos,
+          ),
+        if (onUpload != null)
+          IconButton(icon: const Icon(Icons.upload), tooltip: context.t.upload, onPressed: onUpload),
         SpaceAlbumKebab(
           canEdit: canEdit,
           showInTimeline: album?.showInTimeline ?? true,

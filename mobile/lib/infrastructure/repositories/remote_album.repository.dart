@@ -31,6 +31,8 @@ class RemoteAlbumRepository extends DatabaseAccessor<Drift> with $RemoteAlbumRep
     // join condition (instead of the where clause) keeps albums whose assets are all trashed
     // in the result, the same way truly empty albums are kept
     final assetCount = _db.remoteAssetEntity.id.count(distinct: true);
+    final startDate = _db.remoteAssetEntity.localDateTime.min();
+    final endDate = _db.remoteAssetEntity.localDateTime.max();
 
     // Alias used to read the current user's role without disturbing the
     // existing leftOuterJoin on remoteAlbumUserEntity (used for isShared count).
@@ -68,7 +70,7 @@ class RemoteAlbumRepository extends DatabaseAccessor<Drift> with $RemoteAlbumRep
         ),
     ]);
     query
-      ..addColumns([assetCount])
+      ..addColumns([assetCount, startDate, endDate])
       ..addColumns([_db.userEntity.name, _db.userEntity.id])
       ..addColumns([_db.remoteAlbumUserEntity.userId.count(distinct: true)])
       ..groupBy([_db.remoteAlbumEntity.id]);
@@ -94,6 +96,8 @@ class RemoteAlbumRepository extends DatabaseAccessor<Drift> with $RemoteAlbumRep
               .readTable(_db.remoteAlbumEntity)
               .toDto(
                 assetCount: row.read(assetCount) ?? 0,
+                startDate: row.read(startDate),
+                endDate: row.read(endDate),
                 ownerId: row.read(_db.userEntity.id)!,
                 ownerName: row.read(_db.userEntity.name)!,
                 isShared: row.read(_db.remoteAlbumUserEntity.userId.count(distinct: true))! > 0,
@@ -105,6 +109,8 @@ class RemoteAlbumRepository extends DatabaseAccessor<Drift> with $RemoteAlbumRep
 
   Future<RemoteAlbum?> get(String albumId, {String? currentUserId}) {
     final assetCount = _db.remoteAssetEntity.id.count(distinct: true);
+    final startDate = _db.remoteAssetEntity.localDateTime.min();
+    final endDate = _db.remoteAssetEntity.localDateTime.max();
 
     // Alias used to read the current user's role without disturbing the
     // existing leftOuterJoin on remoteAlbumUserEntity (used for isShared count).
@@ -143,7 +149,7 @@ class RemoteAlbumRepository extends DatabaseAccessor<Drift> with $RemoteAlbumRep
               ),
           ])
           ..where(_db.remoteAlbumEntity.id.equals(albumId))
-          ..addColumns([assetCount])
+          ..addColumns([assetCount, startDate, endDate])
           ..addColumns([_db.userEntity.name, _db.userEntity.id])
           ..addColumns([_db.remoteAlbumUserEntity.userId.count(distinct: true)])
           ..groupBy([_db.remoteAlbumEntity.id]);
@@ -158,6 +164,8 @@ class RemoteAlbumRepository extends DatabaseAccessor<Drift> with $RemoteAlbumRep
               .readTable(_db.remoteAlbumEntity)
               .toDto(
                 assetCount: row.read(assetCount) ?? 0,
+                startDate: row.read(startDate),
+                endDate: row.read(endDate),
                 ownerId: row.read(_db.userEntity.id)!,
                 ownerName: row.read(_db.userEntity.name)!,
                 isShared: row.read(_db.remoteAlbumUserEntity.userId.count(distinct: true))! > 0,
@@ -608,6 +616,8 @@ class RemoteAlbumRepository extends DatabaseAccessor<Drift> with $RemoteAlbumRep
 extension on RemoteAlbumEntityData {
   RemoteAlbum toDto({
     int assetCount = 0,
+    DateTime? startDate,
+    DateTime? endDate,
     required String ownerName,
     required String ownerId,
     required bool isShared,
@@ -619,6 +629,8 @@ extension on RemoteAlbumEntityData {
       ownerId: ownerId,
       createdAt: createdAt,
       updatedAt: updatedAt,
+      startDate: startDate,
+      endDate: endDate,
       description: description,
       thumbnailAssetId: thumbnailAssetId,
       isActivityEnabled: isActivityEnabled,

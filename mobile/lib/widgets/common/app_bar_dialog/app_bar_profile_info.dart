@@ -5,6 +5,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/extensions/theme_extensions.dart';
+import 'package:immich_mobile/gallery/company_providers.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
 import 'package:immich_mobile/providers/auth.provider.dart';
 import 'package:immich_mobile/providers/backup/backup_server.provider.dart';
@@ -101,9 +102,22 @@ class AppBarProfileInfoBox extends HookConsumerWidget {
           ],
         ),
       ),
-      title: Text(
-        authState.name,
-        style: context.textTheme.titleMedium?.copyWith(color: context.primaryColor, fontWeight: FontWeight.w500),
+      title: Wrap(
+        spacing: 8,
+        runSpacing: 2,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Text(
+            authState.name,
+            style: context.textTheme.titleMedium?.copyWith(color: context.primaryColor, fontWeight: FontWeight.w500),
+          ),
+          if (ref.watch(businessAccountProvider).valueOrNull == true)
+            Badge(
+              backgroundColor: context.colorScheme.primaryContainer,
+              textColor: context.colorScheme.onPrimaryContainer,
+              label: Text(context.t.snphotos_plan_company),
+            ),
+        ],
       ),
       subtitle: Text(
         authState.userEmail,

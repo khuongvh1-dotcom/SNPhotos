@@ -1,12 +1,16 @@
+import 'dart:async';
+
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/gallery/dock/gallery_dock_fold.dart';
+import 'package:immich_mobile/gallery/invitations/invitation_link.dart';
 import 'package:immich_mobile/gallery/motion/motion_host.dart';
 import 'package:immich_mobile/gallery/motion/transitions.dart';
 import 'package:immich_mobile/presentation/widgets/gallery_nav/gallery_bottom_nav.widget.dart';
+import 'package:immich_mobile/providers/auth.provider.dart';
 import 'package:immich_mobile/providers/gallery_nav/gallery_nav_destination.dart';
 import 'package:immich_mobile/providers/gallery_nav/gallery_tab_enum.dart';
 
@@ -102,6 +106,20 @@ class _GalleryTabShellPageState extends ConsumerState<GalleryTabShellPage> {
 
   @override
   Widget build(BuildContext context) {
+    final invitation = ref.watch(pendingInvitationProvider);
+    // The shell mounts after sign-in (including password changes). A restored session can
+    // mount it earlier, while its credentials and endpoint are still being initialized.
+    if (invitation != null && ref.watch(authProvider.select((auth) => auth.isAuthenticated))) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || ref.read(pendingInvitationProvider) != invitation) {
+          return;
+        }
+        ref.read(pendingInvitationProvider.notifier).state = null;
+        final router = context.router.root;
+        final route = invitationRoute(invitation);
+        unawaited(router.current.name == receiveInvitationRouteName ? router.replace(route) : router.push(route));
+      });
+    }
     final isLandscape = context.orientation == Orientation.landscape;
     final slots = ref.watch(galleryNavSlotsProvider);
     if (_lastSlots != null && !listEquals(_lastSlots, slots)) {

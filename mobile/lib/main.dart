@@ -17,6 +17,7 @@ import 'package:immich_mobile/constants/locales.dart';
 import 'package:immich_mobile/data/store.dart';
 import 'package:immich_mobile/domain/services/background_worker.service.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
+import 'package:immich_mobile/gallery/invitations/invitation_link.dart';
 import 'package:immich_mobile/gallery/motion/hero_scope.dart';
 import 'package:immich_mobile/generated/codegen_loader.g.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
@@ -192,11 +193,15 @@ class ImmichAppState extends ConsumerState<ImmichApp> with WidgetsBindingObserve
   }
 
   Future<DeepLink> _deepLinkBuilder(PlatformDeepLink deepLink) async {
-    final deepLinkHandler = ref.read(deepLinkServiceProvider);
     final currentRouteName = ref.read(currentRouteNameProvider.notifier).state;
 
     final isColdStart = currentRouteName == null || currentRouteName == SplashScreenRoute.name;
+    if (InvitationLink.isInvitationUrl(deepLink.uri)) {
+      ref.read(pendingInvitationProvider.notifier).state = deepLink.uri;
+      return isColdStart && deepLink.initial ? DeepLink.defaultPath : DeepLink.none;
+    }
 
+    final deepLinkHandler = ref.read(deepLinkServiceProvider);
     PageRouteInfo? route;
     if (deepLink.uri.scheme == "immich" || deepLink.uri.scheme == "noodle-gallery") {
       route = await deepLinkHandler.handleScheme(deepLink, ref);

@@ -103,6 +103,8 @@ const _kParamTypeOverrides = <String, String>{
   'backup_controller_page_storage_format.used': 'String',
   'cleanup_found_assets_with_size.size': 'String',
   'in_year.year': 'String',
+  'snphotos_space_billing_unattributed.size': 'String',
+  'snphotos_space_billing_used.size': 'String',
 };
 
 final _usedParamTypeOverrides = <String>{};

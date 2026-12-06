@@ -16,6 +16,7 @@ import java.util.UUID
 import java.util.concurrent.TimeUnit
 import androidx.glance.appwidget.state.getAppWidgetState
 import androidx.glance.state.PreferencesGlanceStateDefinition
+import app.alextran.immich.R
 import app.alextran.immich.widget.model.*
 import java.time.LocalDate
 
@@ -216,7 +217,7 @@ class ImageDownloadWorker(
       asset = memory.assets.random()
 
       val yearDiff = today.year - memory.data.year
-      subtitle = "$yearDiff ${if (yearDiff == 1) "year" else "years"} ago"
+      subtitle = context.resources.getQuantityString(R.plurals.widget_years_ago, yearDiff, yearDiff)
     } else {
       val filters = SearchFilters(size=1)
       asset = api.fetchSearchResults(filters).first()

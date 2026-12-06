@@ -60,7 +60,7 @@ class AppLogPage extends HookWidget {
             icon: Icon(
               Icons.delete_outline_rounded,
               color: context.primaryColor,
-              semanticLabel: "Clear logs",
+              semanticLabel: context.t.snphotos_mobile_clear_logs,
               size: 20.0,
             ),
             onPressed: () {
@@ -71,7 +71,12 @@ class AppLogPage extends HookWidget {
           Builder(
             builder: (BuildContext iconContext) {
               return IconButton(
-                icon: Icon(Icons.share_rounded, color: context.primaryColor, semanticLabel: "Share logs", size: 20.0),
+                icon: Icon(
+                  Icons.share_rounded,
+                  color: context.primaryColor,
+                  semanticLabel: context.t.share_logs,
+                  size: 20.0,
+                ),
                 onPressed: () {
                   unawaited(ImmichLogger.shareLogs(iconContext));
                 },
@@ -106,7 +111,7 @@ class AppLogPage extends HookWidget {
               style: TextStyle(fontSize: 14.0, color: context.colorScheme.onSurface, fontFamily: "GoogleSansCode"),
             ),
             subtitle: Text(
-              "at ${DateFormat("HH:mm:ss.SSS", resolvedDateTimeLocale()).format(logMessage.createdAt)} in ${logMessage.logger}",
+              "${DateFormat("HH:mm:ss.SSS", resolvedDateTimeLocale()).format(logMessage.createdAt)} · ${logMessage.logger}",
               style: TextStyle(fontSize: 12.0, color: context.colorScheme.onSurfaceSecondary),
             ),
             leading: buildLeadingIcon(logMessage.level),

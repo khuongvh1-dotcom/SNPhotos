@@ -22,6 +22,11 @@ class SpaceDetailKebab extends StatelessWidget {
     required this.onToggleTimeline,
     required this.onPeople,
     required this.onMembers,
+    this.onActivity,
+    this.onSharing,
+    this.pendingRequests = 0,
+    this.unseenVisit = false,
+    this.onStorage,
     required this.onEdit,
     required this.onDelete,
   });
@@ -42,6 +47,11 @@ class SpaceDetailKebab extends StatelessWidget {
   final VoidCallback onToggleTimeline;
   final VoidCallback onPeople;
   final VoidCallback onMembers;
+  final VoidCallback? onActivity;
+  final VoidCallback? onSharing;
+  final int pendingRequests;
+  final bool unseenVisit;
+  final VoidCallback? onStorage;
   final VoidCallback onEdit;
   final VoidCallback onDelete;
 
@@ -53,6 +63,9 @@ class SpaceDetailKebab extends StatelessWidget {
         _KebabAction.toggleTimeline => onToggleTimeline(),
         _KebabAction.people => onPeople(),
         _KebabAction.members => onMembers(),
+        _KebabAction.activity => onActivity?.call(),
+        _KebabAction.sharing => onSharing?.call(),
+        _KebabAction.storage => onStorage?.call(),
         _KebabAction.edit => onEdit(),
         _KebabAction.delete => onDelete(),
       },
@@ -74,6 +87,33 @@ class SpaceDetailKebab extends StatelessWidget {
           value: _KebabAction.members,
           child: Text(context.t.members),
         ),
+        if (onSharing != null)
+          PopupMenuItem<_KebabAction>(value: _KebabAction.sharing, child: Text(context.t.snphotos_space_sharing)),
+        if (onActivity != null)
+          PopupMenuItem<_KebabAction>(
+            value: _KebabAction.activity,
+            child: Wrap(
+              spacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(pendingRequests == 0 ? context.t.activity : '${context.t.activity} ($pendingRequests)'),
+                if (unseenVisit)
+                  Tooltip(
+                    message: context.t.snphotos_activity_new_visit,
+                    child: Badge(
+                      backgroundColor: Theme.of(context).colorScheme.primary,
+                      child: const Icon(Icons.visibility_outlined, size: 18),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        if (onStorage != null)
+          PopupMenuItem<_KebabAction>(
+            key: const Key('space-detail-kebab-storage'),
+            value: _KebabAction.storage,
+            child: Text(context.t.snphotos_space_billing_title),
+          ),
         if (canEdit)
           PopupMenuItem<_KebabAction>(
             key: const Key('space-detail-kebab-edit'),
@@ -91,4 +131,4 @@ class SpaceDetailKebab extends StatelessWidget {
   }
 }
 
-enum _KebabAction { toggleTimeline, people, members, edit, delete }
+enum _KebabAction { toggleTimeline, people, members, sharing, activity, storage, edit, delete }

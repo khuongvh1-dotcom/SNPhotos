@@ -10,5 +10,8 @@ abstract class AlbumConfig with _$AlbumConfig {
     @Default(AlbumSortMode.mostRecent) AlbumSortMode sortMode,
     @Default(true) bool isReverse,
     @Default(false) bool isGrid,
+    @Default(AlbumGroupMode.year) AlbumGroupMode groupBy,
+    @Default(true) bool groupDescending,
+    @Default(<String>[]) List<String> collapsedGroups,
   }) = _AlbumConfig;
 }

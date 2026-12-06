@@ -14,12 +14,15 @@ import 'package:immich_mobile/data/store/passkey.dart';
 import 'package:immich_mobile/domain/models/store.model.dart';
 import 'package:immich_mobile/entities/store.entity.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
+import 'package:immich_mobile/gallery/invitations/invitation_link.dart';
+import 'package:immich_mobile/gallery/invitations/invitation_recipient.dart';
 import 'package:immich_mobile/gallery/snphotos_login_config.dart';
 import 'package:immich_mobile/gallery/snphotos_social_login_button.dart';
 import 'package:immich_mobile/gallery/widgets/demo_login_button.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
 import 'package:immich_mobile/infrastructure/repositories/settings.repository.dart';
 import 'package:immich_mobile/models/auth/login_response.model.dart';
+import 'package:immich_mobile/providers/api.provider.dart';
 import 'package:immich_mobile/providers/auth.provider.dart';
 import 'package:immich_mobile/providers/background_sync.provider.dart';
 import 'package:immich_mobile/providers/feature_message.provider.dart';
@@ -68,6 +71,22 @@ class LoginForm extends HookConsumerWidget {
     final warningMessage = useState<String?>(null);
     final loginFormKey = GlobalKey<FormState>();
     final ValueNotifier<String?> serverEndpoint = useState<String?>(null);
+    final invitation = ref.watch(pendingInvitationProvider);
+    useEffect(() {
+      final endpoint = serverEndpoint.value;
+      if (invitation != null && endpoint != null) {
+        final link = InvitationLink.parse(invitation.toString(), endpoint: endpoint);
+        if (link != null && link.matchesEndpoint(endpoint)) {
+          // An unavailable guest preview must not block sign-in or discard the invitation.
+          unawaited(
+            InvitationRecipient(
+              ref.read(apiServiceProvider).apiClient,
+            ).recordGuestVisit(link).catchError((Object _) {}),
+          );
+        }
+      }
+      return null;
+    }, [invitation, serverEndpoint.value]);
 
     Future<void> checkVersionMismatch() async {
       try {
@@ -632,6 +651,11 @@ class LoginForm extends HookConsumerWidget {
 
                   // Note: This used to have an AnimatedSwitcher, but was removed
                   // because of https://github.com/flutter/flutter/issues/120874
+                  if (invitation != null)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: Text(context.t.snphotos_invitation_login_hint),
+                    ),
                   Form(key: loginFormKey, child: serverSelectionOrLogin),
                 ],
               ),

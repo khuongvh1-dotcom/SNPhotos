@@ -43,9 +43,37 @@ class SharedSpaceApiRepository extends ApiRepository {
     return await checkNull(_api.getSpace(id));
   }
 
-  Future<SharedSpaceResponseDto> create(String name, {String? description}) async {
+  Future<SpaceStorageSettingsDto> getStorageSettings(String id) => checkNull(_api.getSpaceStorageSettings(id));
+
+  Future<SpaceJoinLinkResponseDto?> getJoinLink(String id) async {
+    try {
+      return await checkNull(_api.getSpaceJoinLink(id));
+    } on ApiException catch (error) {
+      if (error.code == 403 || error.code == 404) {
+        return null;
+      }
+      rethrow;
+    }
+  }
+
+  Future<SpaceJoinLinkResponseDto> updateJoinLink(String id, SpaceJoinLinkActionDto change) =>
+      checkNull(_api.updateSpaceJoinLink(id, change));
+
+  Future<void> reviewJoinRequest(String id, String userId, SpaceJoinReviewDtoRoleEnum? role) => _api.reviewSpaceJoin(
+    id,
+    SpaceJoinReviewDto(userId: userId, role: role == null ? const Optional.absent() : Optional.present(role)),
+  );
+
+  Future<List<SharedSpaceActivityResponseDto>> getActivity(String id, {String? category, required int offset}) =>
+      checkNull(_api.getSpaceActivities(id, category: category, limit: 20, offset: offset));
+
+  Future<void> setStorageMode(String id, SpaceStorageSettingsDtoModeEnum mode) =>
+      _api.setSpaceStorageMode(id, SpaceStorageModeDto(mode: SpaceStorageModeDtoModeEnum.values.byName(mode.name)));
+
+  Future<SharedSpaceResponseDto> create(String name, {String? description, String? companyId}) async {
     final dto = SharedSpaceCreateDto(
       name: name,
+      companyId: Optional.present(companyId),
       description: description == null ? const Optional.absent() : Optional.present(description),
     );
     return await checkNull(_api.createSpace(dto));
@@ -194,13 +222,15 @@ class SharedSpaceApiRepository extends ApiRepository {
     return await checkNull(_api.updateSpacePerson(spaceId, personId, dto));
   }
 
-  Future<SharedSpaceMemberResponseDto> addMember(
-    String spaceId,
-    String userId, {
-    SharedSpaceRole role = SharedSpaceRole.viewer,
-  }) async {
-    final dto = SharedSpaceMemberCreateDto(userId: userId, role: Optional.present(role));
-    return await checkNull(_api.addMember(spaceId, dto));
+  SpaceEmailInvitationDto _invitation(String email, SpaceEmailInvitationDtoRoleEnum? role) =>
+      SpaceEmailInvitationDto(email: email, role: role == null ? const Optional.absent() : Optional.present(role));
+
+  Future<void> inviteMemberByEmail(String spaceId, String email, {SpaceEmailInvitationDtoRoleEnum? role}) =>
+      _api.inviteSpaceMemberByEmail(spaceId, _invitation(email, role));
+
+  Future<String> createNamedInvitation(String spaceId, String email, {SpaceEmailInvitationDtoRoleEnum? role}) async {
+    final invitation = await checkNull(_api.createSpaceMemberInvitationLink(spaceId, _invitation(email, role)));
+    return invitation.code;
   }
 
   Future<void> removeMember(String spaceId, String userId) async {
@@ -261,6 +291,16 @@ class SharedSpaceApiRepository extends ApiRepository {
   Future<void> updateAlbumLink(String spaceId, String albumId, {required bool showInTimeline}) async {
     await _api.updateSharedSpaceAlbum(albumId, spaceId, SharedSpaceAlbumLinkUpdateDto(showInTimeline: showInTimeline));
   }
+
+  Future<void> createSpaceAlbum(String spaceId, String name, {String? folderId}) => checkNull(
+    _api.createSpaceAlbum(
+      spaceId,
+      SpaceAlbumCreateDto(
+        name: name,
+        folderId: folderId == null ? const Optional.absent() : Optional.present(folderId),
+      ),
+    ),
+  );
 
   /// Create an album folder in a space (POST /shared-spaces/{id}/album-folders).
   /// [parentId] null (the default) creates the folder at the space root.

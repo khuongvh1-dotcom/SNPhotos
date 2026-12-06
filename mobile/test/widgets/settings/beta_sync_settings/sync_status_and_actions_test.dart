@@ -1,8 +1,11 @@
 import 'package:auto_route/auto_route.dart';
+import 'package:easy_localization/easy_localization.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/domain/models/store.model.dart';
 import 'package:immich_mobile/domain/services/store.service.dart';
+import 'package:immich_mobile/generated/translations.g.dart';
 import 'package:immich_mobile/providers/auth.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/db.provider.dart';
 import 'package:immich_mobile/repositories/memory_api.repository.dart';
@@ -70,6 +73,30 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(find.text('Something went wrong, reset the local database with the button below'), findsOneWidget);
     expect(find.text('Reset SQLite Database'), findsOneWidget);
+  });
+
+  testWidgets('shows database export failures in Vietnamese after changing the app language', (tester) async {
+    final drift = MockDrift();
+    when(() => drift.localAlbumRepository).thenReturn(MockLocalAlbumRepository());
+    when(() => drift.memoryRepository).thenReturn(MockMemoryRepository());
+    when(() => drift.customStatement(any())).thenThrow(StateError('db unavailable'));
+    when(() => context.service.asset.service.getAssetCounts()).thenThrow(Exception('db unavailable'));
+    await tester.pumpTestWidget(
+      context,
+      const SyncStatusAndActions(),
+      overrides: [
+        driftProvider.overrideWithValue(drift),
+        memoryApiRepositoryProvider.overrideWith((_) => _MockMemoryApiRepository()),
+      ],
+    );
+    final screen = tester.element(find.byType(SyncStatusAndActions));
+    await screen.setLocale(const Locale('vi'));
+    await tester.pumpAndSettle();
+    final exportButton = find.text(screen.t.export_database);
+    await tester.ensureVisible(exportButton);
+    await tester.tap(exportButton);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Không thể xuất cơ sở dữ liệu'), findsOneWidget);
   });
 
   group('reset', () {

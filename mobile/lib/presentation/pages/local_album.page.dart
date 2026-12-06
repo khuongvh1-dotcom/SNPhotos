@@ -38,7 +38,7 @@ class _AlbumList extends ConsumerWidget {
           child: Padding(
             padding: const EdgeInsets.all(20.0),
             child: Text(
-              'Error loading albums: $error, stack: $stack',
+              '${context.t.error_loading_albums}\n$error\n$stack',
               style: TextStyle(color: context.colorScheme.error),
             ),
           ),

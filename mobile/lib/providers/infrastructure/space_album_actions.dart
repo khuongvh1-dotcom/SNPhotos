@@ -30,6 +30,11 @@ class SpaceAlbumActions {
   final AlbumApiRepository _albumApiRepo;
   final BackgroundSyncManager _syncManager;
 
+  Future<void> create(String spaceId, String name, {String? folderId}) async {
+    await _repo.createSpaceAlbum(spaceId, name, folderId: folderId);
+    await _syncManager.syncRemote();
+  }
+
   /// Link one or more albums to a space.
   ///
   /// Calls PUT for each albumId sequentially. On success fires one sync-nudge.

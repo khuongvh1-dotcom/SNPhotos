@@ -22,7 +22,7 @@ struct ImmichMemoryProvider: AppIntentTimelineProvider {
     // construct a "X years ago" subtitle
     let yearDifference = currentYear - assetYear
 
-    return "\(yearDifference) year\(yearDifference == 1 ? "" : "s") ago"
+    return yearDifference == 1 ? String(localized: "1 year ago") : String(localized: "\(yearDifference) years ago")
   }
 
   func placeholder(in context: Context) -> ImageEntry {

@@ -3,12 +3,14 @@ import 'package:auto_route/auto_route.dart';
 import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
+import 'package:immich_mobile/gallery/spaces/space_email_invitation_dialog.dart';
 import 'package:immich_mobile/gallery/spaces/space_member_permissions.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
+import 'package:immich_mobile/providers/server_info.provider.dart';
 import 'package:immich_mobile/providers/shared_space.provider.dart';
 import 'package:immich_mobile/providers/user.provider.dart';
 import 'package:immich_mobile/repositories/shared_space_api.repository.dart';
-import 'package:immich_mobile/routing/router.dart';
+import 'package:immich_mobile/utils/url_helper.dart';
 import 'package:immich_mobile/widgets/common/immich_toast.dart';
 import 'package:openapi/api.dart';
 
@@ -22,8 +24,10 @@ class SpaceMembersPage extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     String roleLabel(SharedSpaceRole role) => switch (role) {
       SharedSpaceRole.owner => context.t.owner,
-      SharedSpaceRole.editor => context.t.role_editor,
-      _ => context.t.role_viewer,
+      SharedSpaceRole.spaceAdmin => context.t.snphotos_role_space_admin,
+      SharedSpaceRole.editor => context.t.edit,
+      SharedSpaceRole.contributor => context.t.add,
+      SharedSpaceRole.viewer => context.t.view,
     };
 
     final membersAsync = ref.watch(sharedSpaceMembersProvider(spaceId));
@@ -110,39 +114,42 @@ class SpaceMembersPage extends HookConsumerWidget {
       }
     }
 
-    void showMemberActions(SharedSpaceMemberResponseDto member, bool isOwner, bool canChangeRoles) {
+    void showMemberActions(
+      SharedSpaceMemberResponseDto member, {
+      required bool mayRemove,
+      required bool mayLeave,
+      required bool mayChangeRole,
+      required bool isOwner,
+    }) {
       unawaited(
         showModalBottomSheet(
           context: context,
+          isScrollControlled: true,
           builder: (ctx) => SafeArea(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
+            child: ListView(
+              shrinkWrap: true,
               children: [
                 Padding(
                   padding: const EdgeInsets.all(16),
                   child: Text(member.name, style: context.textTheme.titleMedium),
                 ),
-                if (canChangeRoles && member.role != SharedSpaceRole.owner && member.userId != currentUser?.id) ...[
-                  ListTile(
-                    leading: const Icon(Icons.edit_outlined),
-                    title: Text(ctx.t.role_editor),
-                    trailing: member.role == SharedSpaceRole.editor ? const Icon(Icons.check) : null,
-                    onTap: () {
-                      Navigator.of(ctx).pop();
-                      unawaited(updateRole(member, SharedSpaceRole.editor));
-                    },
-                  ),
-                  ListTile(
-                    leading: const Icon(Icons.visibility_outlined),
-                    title: Text(ctx.t.role_viewer),
-                    trailing: member.role == SharedSpaceRole.viewer ? const Icon(Icons.check) : null,
-                    onTap: () {
-                      Navigator.of(ctx).pop();
-                      unawaited(updateRole(member, SharedSpaceRole.viewer));
-                    },
-                  ),
-                ],
-                if (isOwner && member.role != SharedSpaceRole.owner) ...[
+                if (mayChangeRole)
+                  for (final (role, icon) in [
+                    (SharedSpaceRole.viewer, Icons.visibility_outlined),
+                    (SharedSpaceRole.contributor, Icons.add_photo_alternate_outlined),
+                    (SharedSpaceRole.editor, Icons.edit_outlined),
+                    if (isOwner) (SharedSpaceRole.spaceAdmin, Icons.admin_panel_settings_outlined),
+                  ])
+                    ListTile(
+                      leading: Icon(icon),
+                      title: Text(roleLabel(role)),
+                      trailing: member.role == role ? const Icon(Icons.check) : null,
+                      onTap: () {
+                        Navigator.of(ctx).pop();
+                        unawaited(updateRole(member, role));
+                      },
+                    ),
+                if (mayRemove) ...[
                   const Divider(),
                   ListTile(
                     leading: Icon(Icons.person_remove_outlined, color: Theme.of(ctx).colorScheme.error),
@@ -153,7 +160,7 @@ class SpaceMembersPage extends HookConsumerWidget {
                     },
                   ),
                 ],
-                if (!isOwner && member.userId == currentUser?.id)
+                if (mayLeave)
                   ListTile(
                     leading: Icon(Icons.exit_to_app, color: Theme.of(ctx).colorScheme.error),
                     title: Text(ctx.t.spaces_leave, style: TextStyle(color: Theme.of(ctx).colorScheme.error)),
@@ -181,11 +188,40 @@ class SpaceMembersPage extends HookConsumerWidget {
                 return IconButton(
                   icon: const Icon(Icons.person_add_outlined),
                   onPressed: () async {
-                    final existingIds = members.map((m) => m.userId).toList();
-                    await context.pushRoute(
-                      SpaceMemberSelectionRoute(spaceId: spaceId, existingMemberIds: existingIds),
+                    final repository = ref.read(sharedSpaceApiRepositoryProvider);
+                    final sent = await showDialog<bool>(
+                      context: context,
+                      builder: (_) => SpaceEmailInvitationDialog(
+                        roles: (space?.memberInvitationRoles.orElse(null) ?? [])
+                            .map((role) => SpaceEmailInvitationDtoRoleEnum.fromJson(role.toJson()))
+                            .whereType<SpaceEmailInvitationDtoRoleEnum>()
+                            .toList(),
+                        onInvite: space?.emailInvitationsEnabled.orElse(false) == true
+                            ? (email, role) => role == null
+                                  ? repository.inviteMemberByEmail(spaceId, email)
+                                  : repository.inviteMemberByEmail(spaceId, email, role: role)
+                            : null,
+                        onCreateLink: space?.manualMemberInvitationsEnabled.orElse(false) == true
+                            ? (email, role) async {
+                                final external = ref.read(serverInfoProvider).serverConfig.externalDomain;
+                                final base = external.isNotEmpty ? external : getServerUrl();
+                                final uri = Uri.tryParse(base ?? '');
+                                if (uri == null || !uri.hasAuthority || !const {'http', 'https'}.contains(uri.scheme)) {
+                                  throw StateError('Missing server URL');
+                                }
+                                final code = await repository.createNamedInvitation(spaceId, email, role: role);
+                                return '${uri.toString().replaceFirst(RegExp(r'/+$'), '')}/spaces/invitation/${Uri.encodeComponent(spaceId)}/${Uri.encodeComponent(code)}';
+                              }
+                            : null,
+                      ),
                     );
-                    ref.invalidate(sharedSpaceMembersProvider(spaceId));
+                    if (sent == true && context.mounted) {
+                      ImmichToast.show(
+                        context: context,
+                        msg: context.t.snphotos_space_email_sent,
+                        toastType: ToastType.success,
+                      );
+                    }
                   },
                   tooltip: context.t.spaces_add_member,
                 );
@@ -201,17 +237,20 @@ class SpaceMembersPage extends HookConsumerWidget {
         data: (members) {
           final currentMember = getCurrentMember(members);
           final isOwner = currentMember?.role == SharedSpaceRole.owner;
+          final isSpaceAdmin = currentMember?.role == SharedSpaceRole.spaceAdmin;
           final canChangeRoles = canChangeSpaceRoles(space, currentMember?.role);
-          final showSettings = isOwner && space != null;
+          final canRemoveMembers = isOwner || (isSpaceAdmin && space?.isCompanySpace.orElse(false) == true);
 
           return ListView.builder(
-            itemCount: members.length + (showSettings ? 1 : 0),
-            itemBuilder: (context, rawIndex) {
-              if (showSettings && rawIndex == 0) {
-                return SpaceMemberPermissionSettings(spaceId: spaceId, space: space);
-              }
-              final index = showSettings ? rawIndex - 1 : rawIndex;
+            itemCount: members.length,
+            itemBuilder: (context, index) {
               final member = members[index];
+              final isSelf = member.userId == currentUser?.id;
+              final isOtherMember = !isSelf && member.userId != space?.createdById;
+              final isContentMember = member.role != SharedSpaceRole.owner && member.role != SharedSpaceRole.spaceAdmin;
+              final mayChangeRole = canChangeRoles && isOtherMember && (isOwner || isContentMember);
+              final mayRemove = canRemoveMembers && isOtherMember && (isOwner || isContentMember);
+              final mayLeave = !isOwner && isSelf;
               return ListTile(
                 leading: CircleAvatar(child: Text(member.name.isNotEmpty ? member.name[0].toUpperCase() : '?')),
                 title: Text(member.name),
@@ -221,11 +260,14 @@ class SpaceMembersPage extends HookConsumerWidget {
                   padding: EdgeInsets.zero,
                   visualDensity: VisualDensity.compact,
                 ),
-                onTap:
-                    (canChangeRoles && member.role != SharedSpaceRole.owner && member.userId != currentUser?.id) ||
-                        (isOwner && member.role != SharedSpaceRole.owner) ||
-                        (!isOwner && member.userId == currentUser?.id)
-                    ? () => showMemberActions(member, isOwner, canChangeRoles)
+                onTap: mayChangeRole || mayRemove || mayLeave
+                    ? () => showMemberActions(
+                        member,
+                        mayRemove: mayRemove,
+                        mayLeave: mayLeave,
+                        mayChangeRole: mayChangeRole,
+                        isOwner: isOwner,
+                      )
                     : null,
               );
             },

@@ -1,0 +1,13 @@
+# Import inside the staging.snphotos.songngocict.com site, before its SPA fallback.
+# Set both Android variables from the APK distributed to staging testers.
+@snphotosAppleLinks path /.well-known/apple-app-site-association
+handle @snphotosAppleLinks {
+	header Content-Type application/json
+	respond `{"applinks":{"details":[{"appIDs":["R8L4PY2MZ5.staging.com.songngocict.snphotos"],"components":[{"/":"/companies/join"},{"/":"/companies/join/*"},{"/":"/spaces/join/*/*"},{"/":"/spaces/invitation/*/*"}]}]}}`
+}
+
+@snphotosAndroidLinks path /.well-known/assetlinks.json
+handle @snphotosAndroidLinks {
+	header Content-Type application/json
+	respond `[{"relation":["delegate_permission/common.handle_all_urls"],"target":{"namespace":"android_app","package_name":"{$SNPHOTOS_STAGING_ANDROID_PACKAGE}","sha256_cert_fingerprints":["{$SNPHOTOS_STAGING_ANDROID_SHA256}"]}}]`
+}

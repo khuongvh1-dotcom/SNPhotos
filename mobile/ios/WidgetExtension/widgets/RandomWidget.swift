@@ -32,7 +32,11 @@ extension Album: @unchecked Sendable, AppEntity, Identifiable {
   )
 
   var displayRepresentation: DisplayRepresentation {
-    DisplayRepresentation(title: "\(albumName)")
+    switch id {
+    case Album.NONE.id: return DisplayRepresentation(title: "None")
+    case Album.FAVORITES.id: return DisplayRepresentation(title: "Favorites")
+    default: return DisplayRepresentation(title: "\(albumName)")
+    }
   }
 }
 

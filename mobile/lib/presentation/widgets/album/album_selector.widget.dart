@@ -8,6 +8,8 @@ import 'package:immich_mobile/constants/enums.dart';
 import 'package:immich_mobile/domain/models/album/album.model.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/extensions/theme_extensions.dart';
+import 'package:immich_mobile/gallery/album_display_sheet.dart';
+import 'package:immich_mobile/gallery/album_grouping.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
 import 'package:immich_mobile/models/albums/album_search.model.dart';
 import 'package:immich_mobile/presentation/widgets/album/album_tile.dart';
@@ -51,6 +53,7 @@ class AlbumSelector extends ConsumerStatefulWidget {
   /// server rejects outright. False for album *browsers*, where such an album is perfectly
   /// valid to open — which is why this is opt-in rather than always on.
   final bool writableOnly;
+  final bool libraryDisplayOptions;
 
   const AlbumSelector({
     super.key,
@@ -60,6 +63,7 @@ class AlbumSelector extends ConsumerStatefulWidget {
     this.searchHint,
     this.sliverAfterSearch,
     this.writableOnly = false,
+    this.libraryDisplayOptions = false,
   });
 
   @override
@@ -76,6 +80,7 @@ class _AlbumSelectorState extends ConsumerState<AlbumSelector> {
 
   AlbumFilter filter = const AlbumFilter(query: "", mode: QuickFilterMode.all);
   AlbumSort sort = const AlbumSort(mode: AlbumSortMode.lastModified, isReverse: true);
+  int _sortRequest = 0;
 
   @override
   void initState() {
@@ -89,6 +94,9 @@ class _AlbumSelectorState extends ConsumerState<AlbumSelector> {
         isGrid = albumConfig.isGrid;
       });
 
+      if (ref.read(remoteAlbumProvider).albums.isNotEmpty) {
+        unawaited(sortAlbums());
+      }
       unawaited(ref.read(remoteAlbumProvider.notifier).refresh());
     });
 
@@ -135,7 +143,47 @@ class _AlbumSelectorState extends ConsumerState<AlbumSelector> {
     await metadata.write(.albumSortMode, sort.mode);
     await metadata.write(.albumIsReverse, sort.isReverse);
 
-    await sortAlbums();
+    if (mounted) {
+      await sortAlbums();
+    }
+  }
+
+  Future<void> _showDisplayOptions(List<String> groupKeys) async {
+    final config = ref.read(appConfigProvider).album;
+    final choice = await showModalBottomSheet<Enum>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (_) => AlbumDisplaySheet(
+        sortBy: sort.mode,
+        sortDescending: sort.mode.effectiveOrder(sort.isReverse) == SortOrder.desc,
+        groupBy: config.groupBy,
+        groupDescending: config.groupDescending,
+        hasGroups: groupKeys.isNotEmpty,
+      ),
+    );
+    if (!mounted) {
+      return;
+    }
+    if (choice is AlbumSortMode) {
+      // Keep the legacy stored direction, but start newly selected "Oldest photo" descending like the web.
+      final reverse = choice == sort.mode ? !sort.isReverse : choice == AlbumSortMode.mostOldest;
+      await changeSort(AlbumSort(mode: choice, isReverse: reverse));
+    } else if (choice is AlbumGroupMode) {
+      final descending = config.groupBy == choice ? !config.groupDescending : choice == AlbumGroupMode.year;
+      final settings = ref.read(settingsProvider);
+      await settings.write(.albumGroupDescending, descending);
+      await settings.write(.albumGroupBy, choice);
+    } else if (choice is AlbumGroupAction) {
+      final collapsed = config.collapsedGroups.toSet();
+      if (choice == AlbumGroupAction.expandAll) {
+        collapsed.removeAll(groupKeys);
+      } else {
+        collapsed.addAll(groupKeys);
+      }
+      await ref.read(settingsProvider).write(.albumCollapsedGroups, collapsed.toList());
+    }
   }
 
   void clearSearch() {
@@ -148,17 +196,23 @@ class _AlbumSelectorState extends ConsumerState<AlbumSelector> {
   }
 
   Future<void> sortAlbums() async {
+    final request = ++_sortRequest;
     // Fork: a picker must not offer albums the user cannot add to. Filter here, at the single
     // source both the searched and unsearched `shownAlbums` paths derive from, so a hidden
     // album cannot reappear by typing its name.
     final albums = ref.read(remoteAlbumProvider).albums;
     final candidates = widget.writableOnly ? albumsUserCanAddTo(albums) : albums;
 
-    final sorted = await ref
-        .read(remoteAlbumProvider.notifier)
-        .sortAlbums(candidates, sort.mode, isReverse: sort.isReverse);
+    final sorted =
+        widget.libraryDisplayOptions && (sort.mode == AlbumSortMode.mostOldest || sort.mode == AlbumSortMode.mostRecent)
+        ? sortByAlbumPhotoDate(
+            candidates,
+            sort.mode,
+            descending: sort.mode.effectiveOrder(sort.isReverse) == SortOrder.desc,
+          )
+        : await ref.read(remoteAlbumProvider.notifier).sortAlbums(candidates, sort.mode, isReverse: sort.isReverse);
 
-    if (!mounted) {
+    if (!mounted || request != _sortRequest) {
       return;
     }
 
@@ -207,6 +261,18 @@ class _AlbumSelectorState extends ConsumerState<AlbumSelector> {
   @override
   Widget build(BuildContext context) {
     final userId = ref.watch(currentUserProvider.select((user) => user?.id));
+    final config = ref.watch(appConfigProvider.select((config) => config.album));
+    final groups = groupLibraryAlbums(
+      shownAlbums,
+      groupBy: widget.libraryDisplayOptions ? config.groupBy : AlbumGroupMode.none,
+      descending: config.groupDescending,
+      sortBy: sort.mode,
+      userId: userId,
+      myAlbums: context.t.my_albums,
+      unknownYear: context.t.unknown_year,
+    );
+    final collapsed = config.collapsedGroups.toSet();
+    String groupKey(LibraryAlbumGroup group) => '${config.groupBy.name}/${group.id ?? ''}';
 
     // refilter and sort when albums change
     ref.listen(remoteAlbumProvider.select((state) => state.albums), (_, _) async {
@@ -235,6 +301,9 @@ class _AlbumSelectorState extends ConsumerState<AlbumSelector> {
             searchController: searchController,
           ),
           _QuickSortAndViewMode(
+            onShowDisplayOptions: widget.libraryDisplayOptions
+                ? () => _showDisplayOptions(groups.where((group) => group.title.isNotEmpty).map(groupKey).toList())
+                : null,
             isGrid: isGrid,
             onToggleViewMode: toggleViewMode,
             onSortChanged: changeSort,
@@ -242,9 +311,28 @@ class _AlbumSelectorState extends ConsumerState<AlbumSelector> {
             currentSortMode: sort.mode,
             currentIsReverse: sort.isReverse,
           ),
-          isGrid
-              ? _AlbumGrid(albums: shownAlbums, userId: userId, onAlbumSelected: widget.onAlbumSelected)
-              : _AlbumList(albums: shownAlbums, userId: userId, onAlbumSelected: widget.onAlbumSelected),
+          for (final group in groups) ...[
+            if (group.title.isNotEmpty)
+              SliverToBoxAdapter(
+                child: ListTile(
+                  title: Text(group.title, style: context.textTheme.titleMedium),
+                  trailing: Icon(collapsed.contains(groupKey(group)) ? Icons.expand_more : Icons.expand_less),
+                  onTap: () {
+                    final next = {...collapsed};
+                    final key = groupKey(group);
+                    if (!next.remove(key)) {
+                      next.add(key);
+                    }
+                    unawaited(ref.read(settingsProvider).write(.albumCollapsedGroups, next.toList()));
+                  },
+                ),
+              ),
+            if (group.title.isEmpty || !collapsed.contains(groupKey(group)))
+              isGrid
+                  ? _AlbumGrid(albums: group.albums, userId: userId, onAlbumSelected: widget.onAlbumSelected)
+                  : _AlbumList(albums: group.albums, userId: userId, onAlbumSelected: widget.onAlbumSelected),
+          ],
+          if (!isGrid) const SliverToBoxAdapter(child: SizedBox(height: 64)),
         ],
       ),
     );
@@ -548,6 +636,7 @@ class _QuickFilterButton extends StatelessWidget {
 
 class _QuickSortAndViewMode extends StatelessWidget {
   const _QuickSortAndViewMode({
+    this.onShowDisplayOptions,
     required this.isGrid,
     required this.onToggleViewMode,
     required this.onSortChanged,
@@ -557,6 +646,7 @@ class _QuickSortAndViewMode extends StatelessWidget {
   });
 
   final bool isGrid;
+  final VoidCallback? onShowDisplayOptions;
   final VoidCallback onToggleViewMode;
   final MenuController? controller;
   final Future<void> Function(AlbumSort) onSortChanged;
@@ -571,12 +661,21 @@ class _QuickSortAndViewMode extends StatelessWidget {
         child: Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            _SortButton(
-              onSortChanged,
-              controller: controller,
-              initialSortMode: currentSortMode,
-              initialIsReverse: currentIsReverse,
-            ),
+            if (onShowDisplayOptions != null)
+              Flexible(
+                child: TextButton.icon(
+                  onPressed: onShowDisplayOptions,
+                  icon: const Icon(Icons.sort),
+                  label: Text(context.t.snphotos_album_sort_group, overflow: TextOverflow.ellipsis),
+                ),
+              )
+            else
+              _SortButton(
+                onSortChanged,
+                controller: controller,
+                initialSortMode: currentSortMode,
+                initialIsReverse: currentIsReverse,
+              ),
             IconButton(
               icon: Icon(
                 isGrid ? Icons.view_list_outlined : Icons.grid_view_outlined,
@@ -610,7 +709,7 @@ class _AlbumList extends ConsumerWidget {
     }
 
     return SliverPadding(
-      padding: const EdgeInsets.only(left: 16.0, right: 16, bottom: 64),
+      padding: const EdgeInsets.symmetric(horizontal: 16),
       sliver: SliverList.builder(
         itemBuilder: (_, index) {
           final album = albums[index];
@@ -842,7 +941,11 @@ class CreateAlbumButton extends ConsumerWidget {
       final asset = ref.read(assetViewerProvider).currentAsset;
 
       if (asset == null) {
-        ImmichToast.show(context: context, msg: "Cannot load asset information.", toastType: ToastType.error);
+        ImmichToast.show(
+          context: context,
+          msg: context.t.error_retrieving_asset_information,
+          toastType: ToastType.error,
+        );
         return;
       }
 

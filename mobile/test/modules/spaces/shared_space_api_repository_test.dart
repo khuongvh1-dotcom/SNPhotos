@@ -55,9 +55,7 @@ void main() {
     registerFallbackValue(api.SharedSpaceCreateDto(name: ''));
     registerFallbackValue(api.SharedSpaceUpdateDto());
     registerFallbackValue(api.SharedSpacePersonUpdateDto());
-    registerFallbackValue(
-      api.SharedSpaceMemberCreateDto(userId: '', role: const api.Optional.present(api.SharedSpaceRole.viewer)),
-    );
+    registerFallbackValue(api.SpaceEmailInvitationDto(email: ''));
     registerFallbackValue(api.SharedSpaceMemberUpdateDto(role: api.SharedSpaceRole.viewer));
     registerFallbackValue(api.SharedSpaceAssetAddDto(assetIds: []));
     registerFallbackValue(api.SharedSpaceAssetRemoveDto(assetIds: []));
@@ -273,50 +271,13 @@ void main() {
     });
   });
 
-  group('addMember', () {
-    test('adds member with default viewer role', () async {
-      final member = api.SharedSpaceMemberResponseDto(
-        userId: 'user-2',
-        name: 'Bob',
-        email: 'bob@example.com',
-        role: api.SharedSpaceRole.viewer,
-        joinedAt: '2024-01-01T00:00:00Z',
-        sharePersonMetadata: true,
-        showInTimeline: true,
-      );
-      when(() => mockApi.addMember('space-1', any())).thenAnswer((_) async => member);
-
-      final result = await repository.addMember('space-1', 'user-2');
-
-      expect(result.userId, equals('user-2'));
-      verify(
-        () => mockApi.addMember(
-          'space-1',
-          any(
-            that: isA<api.SharedSpaceMemberCreateDto>()
-                .having((d) => d.userId, 'userId', 'user-2')
-                .having((d) => d.role.value, 'role', api.SharedSpaceRole.viewer),
-          ),
-        ),
-      ).called(1);
-    });
-
-    test('adds member with editor role', () async {
-      final member = api.SharedSpaceMemberResponseDto(
-        userId: 'user-2',
-        name: 'Bob',
-        email: 'bob@example.com',
-        role: api.SharedSpaceRole.editor,
-        joinedAt: '2024-01-01T00:00:00Z',
-        sharePersonMetadata: true,
-        showInTimeline: true,
-      );
-      when(() => mockApi.addMember('space-1', any())).thenAnswer((_) async => member);
-
-      final result = await repository.addMember('space-1', 'user-2', role: api.SharedSpaceRole.editor);
-
-      expect(result.role, equals(api.SharedSpaceRole.editor));
-    });
+  test('invites the email address without assigning membership', () async {
+    when(() => mockApi.inviteSpaceMemberByEmail('space-1', any())).thenAnswer((_) async {});
+    await repository.inviteMemberByEmail('space-1', 'bob@example.com');
+    verify(
+      () => mockApi.inviteSpaceMemberByEmail('space-1', api.SpaceEmailInvitationDto(email: 'bob@example.com')),
+    ).called(1);
+    verifyNoMoreInteractions(mockApi);
   });
 
   group('removeMember', () {

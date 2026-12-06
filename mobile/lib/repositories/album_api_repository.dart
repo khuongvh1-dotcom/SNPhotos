@@ -151,6 +151,8 @@ extension on AlbumResponseDto {
       description: description,
       createdAt: createdAt,
       updatedAt: updatedAt,
+      startDate: startDate.orElse(null),
+      endDate: endDate.orElse(null),
       thumbnailAssetId: albumThumbnailAssetId,
       isActivityEnabled: isActivityEnabled,
       order: order.orElse(null) == AssetOrder.asc ? AlbumAssetOrder.asc : AlbumAssetOrder.desc,

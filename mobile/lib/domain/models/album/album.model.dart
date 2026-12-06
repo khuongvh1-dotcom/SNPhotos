@@ -32,6 +32,8 @@ abstract class RemoteAlbum with _$RemoteAlbum {
     required int assetCount,
     required String ownerName,
     required bool isShared,
+    DateTime? startDate,
+    DateTime? endDate,
 
     /// The current user's role in this album, if known.
     ///

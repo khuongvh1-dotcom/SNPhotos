@@ -6,6 +6,9 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
 import 'package:immich_mobile/gallery/search/search_scope.dart';
 import 'package:immich_mobile/gallery/search/widgets/search_frame.widget.dart';
+import 'package:immich_mobile/gallery/spaces/space_activity_page.dart';
+import 'package:immich_mobile/gallery/spaces/space_sharing_page.dart';
+import 'package:immich_mobile/gallery/spaces/space_storage_settings.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
 import 'package:immich_mobile/presentation/widgets/bottom_sheet/space_bottom_sheet.widget.dart';
 import 'package:immich_mobile/presentation/widgets/spaces/space_detail_kebab.widget.dart';
@@ -17,6 +20,7 @@ import 'package:immich_mobile/providers/background_sync.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/space_album.provider.dart';
 import 'package:immich_mobile/providers/infrastructure/space_album_actions.dart';
 import 'package:immich_mobile/providers/infrastructure/timeline.provider.dart';
+import 'package:immich_mobile/providers/server_info.provider.dart';
 import 'package:immich_mobile/providers/shared_space.provider.dart';
 import 'package:immich_mobile/providers/sync_status.provider.dart';
 import 'package:immich_mobile/providers/user.provider.dart';
@@ -24,6 +28,7 @@ import 'package:immich_mobile/repositories/shared_space_api.repository.dart';
 import 'package:immich_mobile/routing/router.dart';
 import 'package:immich_mobile/utils/space_face_recognition.dart';
 import 'package:immich_mobile/utils/space_permissions.dart';
+import 'package:immich_mobile/utils/url_helper.dart';
 import 'package:immich_mobile/widgets/common/immich_toast.dart';
 import 'package:immich_mobile/widgets/spaces/sync_status_banner.dart';
 import 'package:openapi/api.dart';
@@ -459,6 +464,14 @@ class _SpaceDetailPageState extends ConsumerState<SpaceDetailPage> {
     }
 
     final isRemoteSyncing = ref.watch(syncStatusProvider.select((s) => s.isRemoteSyncing));
+    final scope = (spaceId: widget.spaceId, userId: ref.watch(currentUserProvider)?.id ?? '');
+    final manager = scope.userId.isNotEmpty && canReadSpaceAdmission(_space!, _currentRole);
+    final admission = manager ? ref.watch(spaceAdmissionProvider(scope)) : null;
+    final summary = admission?.asData?.value;
+    final latestVisit = summary?.latestVisitId.orElse(null);
+    final unseenVisit =
+        latestVisit != null &&
+        latestVisit != ref.watch(seenSpaceVisitsProvider.select((visits) => visits[SeenSpaceVisits.keyFor(scope)]));
 
     return TimelineRouteScope(
       timelineServiceBuilder: (ref, scope, groupBy) => ref
@@ -507,7 +520,7 @@ class _SpaceDetailPageState extends ConsumerState<SpaceDetailPage> {
           // Adding photos is the only action that stays on the bar; everything else lives in the
           // kebab, which is why that menu is no longer hidden for viewers.
           actions: [
-            if (_canEdit)
+            if (_canEdit || _currentRole == SharedSpaceRole.contributor)
               IconButton(
                 icon: const Icon(Icons.add_photo_alternate_outlined),
                 onPressed: _addPhotos,
@@ -522,6 +535,44 @@ class _SpaceDetailPageState extends ConsumerState<SpaceDetailPage> {
               onToggleTimeline: _toggleTimeline,
               onPeople: _navigateToSpacePeople,
               onMembers: _navigateToMembers,
+              onSharing: summary != null || (manager && admission?.hasError == true)
+                  ? () {
+                      final external = ref.read(serverInfoProvider).serverConfig.externalDomain;
+                      Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) =>
+                              SpaceSharingPage(scope: scope, webBase: external.isEmpty ? getServerUrl() : external),
+                        ),
+                      );
+                    }
+                  : null,
+              pendingRequests: summary?.requests.length ?? 0,
+              unseenVisit: unseenVisit,
+              onActivity: () async {
+                await Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => SpaceActivityPage(
+                      scope: scope,
+                      manager: manager,
+                      supportsFilters: _space!.supportsActivityFilters.orElse(false) == true,
+                    ),
+                  ),
+                );
+                if (mounted) {
+                  ref.invalidate(sharedSpaceMembersProvider(widget.spaceId));
+                  await _loadData();
+                }
+              },
+              onStorage: canManageSpaceStorage(_space!, _currentRole)
+                  ? () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => SpaceStorageSettingsPage(
+                          spaceId: widget.spaceId,
+                          company: _space!.isCompanySpace.orElse(false) == true,
+                        ),
+                      ),
+                    )
+                  : null,
               onEdit: _editSpace,
               onDelete: _deleteSpace,
             ),

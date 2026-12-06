@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:auto_route/auto_route.dart';
+import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/domain/models/asset/base_asset.model.dart';
@@ -51,13 +52,13 @@ class _AssetDetailsView extends StatelessWidget {
           _RemoteAssetSection(asset: asset),
         ] else ...[
           _PropertySectionCard(
-            title: 'Local Assets',
-            properties: [_PropertyItem(label: 'Status', value: context.t.no_checksum_local)],
+            title: 'local_assets',
+            properties: [_PropertyItem(label: 'status', value: context.t.no_checksum_local)],
           ),
           const SizedBox(height: 16),
           _PropertySectionCard(
-            title: 'Remote Assets',
-            properties: [_PropertyItem(label: 'Status', value: context.t.no_checksum_remote)],
+            title: 'remote_assets',
+            properties: [_PropertyItem(label: 'status', value: context.t.no_checksum_remote)],
           ),
         ],
       ],
@@ -109,35 +110,35 @@ class _AssetPropertiesSectionState extends ConsumerState<_AssetPropertiesSection
   void _addCommonProperties() {
     final asset = widget.asset;
     properties.addAll([
-      _PropertyItem(label: 'Name', value: asset.name),
-      _PropertyItem(label: 'Checksum', value: asset.checksum),
-      _PropertyItem(label: 'Type', value: asset.type.toString()),
-      _PropertyItem(label: 'Created At', value: asset.createdAt.toString()),
-      _PropertyItem(label: 'Updated At', value: asset.updatedAt.toString()),
-      _PropertyItem(label: 'Width', value: asset.width?.toString()),
-      _PropertyItem(label: 'Height', value: asset.height?.toString()),
-      _PropertyItem(label: 'Duration', value: asset.durationMs != null ? '${asset.durationMs} ms' : null),
-      _PropertyItem(label: 'Is Favorite', value: asset.isFavorite.toString()),
-      _PropertyItem(label: 'Is Edited', value: asset.isEdited.toString()),
+      _PropertyItem(label: 'name', value: asset.name),
+      _PropertyItem(label: 'checksum', value: asset.checksum),
+      _PropertyItem(label: 'type', value: asset.type.toString()),
+      _PropertyItem(label: 'created_at', value: asset.createdAt.toString()),
+      _PropertyItem(label: 'updated_at', value: asset.updatedAt.toString()),
+      _PropertyItem(label: 'width', value: asset.width?.toString()),
+      _PropertyItem(label: 'height', value: asset.height?.toString()),
+      _PropertyItem(label: 'duration', value: asset.durationMs != null ? '${asset.durationMs} ms' : null),
+      _PropertyItem(label: 'favorite', flag: asset.isFavorite),
+      _PropertyItem(label: 'edited', flag: asset.isEdited),
     ]);
   }
 
   Future<void> _addLocalAssetProperties(LocalAsset asset) async {
     properties.insertAll(0, [
-      _PropertyItem(label: 'Local ID', value: asset.id),
-      _PropertyItem(label: 'Remote ID', value: asset.remoteId),
+      _PropertyItem(label: 'local_id', value: asset.id),
+      _PropertyItem(label: 'snphotos_mobile_remote_id', value: asset.remoteId),
     ]);
 
-    properties.insert(4, _PropertyItem(label: 'Orientation', value: asset.orientation.toString()));
+    properties.insert(4, _PropertyItem(label: 'orientation', value: asset.orientation.toString()));
     final albums = await ref.read(assetServiceProvider).getSourceAlbums(asset.id);
-    properties.add(_PropertyItem(label: 'Album', value: albums.map((a) => a.name).join(', ')));
+    properties.add(_PropertyItem(label: 'album', value: albums.map((a) => a.name).join(', ')));
     if (CurrentPlatform.isIOS) {
-      properties.add(_PropertyItem(label: 'Cloud ID', value: asset.cloudId));
-      properties.add(_PropertyItem(label: 'Adjustment Time', value: asset.adjustmentTime?.toString()));
+      properties.add(_PropertyItem(label: 'snphotos_mobile_cloud_id', value: asset.cloudId));
+      properties.add(_PropertyItem(label: 'snphotos_mobile_adjustment_time', value: asset.adjustmentTime?.toString()));
     }
     properties.add(
       _PropertyItem(
-        label: 'GPS Coordinates',
+        label: 'snphotos_mobile_coordinates',
         value: asset.hasCoordinates ? '${asset.latitude}, ${asset.longitude}' : null,
       ),
     );
@@ -145,16 +146,16 @@ class _AssetPropertiesSectionState extends ConsumerState<_AssetPropertiesSection
 
   Future<void> _addRemoteAssetProperties(RemoteAsset asset) async {
     properties.insertAll(0, [
-      _PropertyItem(label: 'Remote ID', value: asset.id),
-      _PropertyItem(label: 'Local ID', value: asset.localId),
-      _PropertyItem(label: 'Owner ID', value: asset.ownerId),
+      _PropertyItem(label: 'snphotos_mobile_remote_id', value: asset.id),
+      _PropertyItem(label: 'local_id', value: asset.localId),
+      _PropertyItem(label: 'snphotos_mobile_owner_id', value: asset.ownerId),
     ]);
 
     final additionalProps = <_PropertyItem>[
-      _PropertyItem(label: 'Thumb Hash', value: asset.thumbHash),
-      _PropertyItem(label: 'Visibility', value: asset.visibility.toString()),
-      _PropertyItem(label: 'Stack ID', value: asset.stackId),
-      _PropertyItem(label: 'Live Photo Video ID', value: asset.livePhotoVideoId),
+      _PropertyItem(label: 'snphotos_mobile_thumb_hash', value: asset.thumbHash),
+      _PropertyItem(label: 'visibility', value: asset.visibility.toString()),
+      _PropertyItem(label: 'snphotos_mobile_stack_id', value: asset.stackId),
+      _PropertyItem(label: 'snphotos_mobile_live_photo_id', value: asset.livePhotoVideoId),
     ];
 
     properties.insertAll(4, additionalProps);
@@ -163,32 +164,32 @@ class _AssetPropertiesSectionState extends ConsumerState<_AssetPropertiesSection
     if (exif != null) {
       _addExifProperties(exif);
     } else {
-      properties.add(const _PropertyItem(label: 'EXIF', value: null));
+      properties.add(const _PropertyItem(label: 'exif', value: null));
     }
   }
 
   void _addExifProperties(ExifInfo exif) {
     properties.addAll([
       _PropertyItem(
-        label: 'File Size',
+        label: 'file_size',
         value: exif.fileSize != null ? '${(exif.fileSize! / 1024 / 1024).toStringAsFixed(2)} MB' : null,
       ),
-      _PropertyItem(label: 'Description', value: exif.description),
-      _PropertyItem(label: 'Date Taken', value: exif.dateTimeOriginal?.toString()),
-      _PropertyItem(label: 'Time Zone', value: exif.timeZone),
-      _PropertyItem(label: 'Camera Make', value: exif.make),
-      _PropertyItem(label: 'Camera Model', value: exif.model),
-      _PropertyItem(label: 'Lens', value: exif.lens),
-      _PropertyItem(label: 'F-Number', value: exif.f != null ? 'f/${exif.fNumber}' : null),
-      _PropertyItem(label: 'Focal Length', value: exif.mm != null ? '${exif.focalLength}mm' : null),
-      _PropertyItem(label: 'ISO', value: exif.iso?.toString()),
-      _PropertyItem(label: 'Exposure Time', value: exif.exposureTime.isNotEmpty ? exif.exposureTime : null),
+      _PropertyItem(label: 'description', value: exif.description),
+      _PropertyItem(label: 'date_time_original', value: exif.dateTimeOriginal?.toString()),
+      _PropertyItem(label: 'timezone', value: exif.timeZone),
+      _PropertyItem(label: 'make', value: exif.make),
+      _PropertyItem(label: 'camera_model', value: exif.model),
+      _PropertyItem(label: 'lens_model', value: exif.lens),
+      _PropertyItem(label: 'f_number', value: exif.f != null ? 'f/${exif.fNumber}' : null),
+      _PropertyItem(label: 'focal_length', value: exif.mm != null ? '${exif.focalLength}mm' : null),
+      _PropertyItem(label: 'iso', value: exif.iso?.toString()),
+      _PropertyItem(label: 'exposure_time', value: exif.exposureTime.isNotEmpty ? exif.exposureTime : null),
       _PropertyItem(
-        label: 'GPS Coordinates',
+        label: 'snphotos_mobile_coordinates',
         value: exif.hasCoordinates ? '${exif.latitude}, ${exif.longitude}' : null,
       ),
       _PropertyItem(
-        label: 'Location',
+        label: 'location',
         value: [exif.city, exif.state, exif.country].where((e) => e != null && e.isNotEmpty).join(', '),
       ),
     ]);
@@ -196,12 +197,12 @@ class _AssetPropertiesSectionState extends ConsumerState<_AssetPropertiesSection
 
   String _getAssetTypeTitle(BaseAsset asset) {
     if (asset is LocalAsset) {
-      return 'Local Asset';
+      return 'local';
     }
     if (asset is RemoteAsset) {
-      return 'Remote Asset';
+      return 'remote';
     }
-    return 'Base Asset';
+    return 'details';
   }
 }
 
@@ -218,16 +219,16 @@ class _LocalAssetsSection extends ConsumerWidget {
       future: assetService.getLocalAssetsByChecksum(asset.checksum!),
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
-          return const _PropertySectionCard(
-            title: 'Local Assets',
-            properties: [_PropertyItem(label: 'Status', value: 'Loading...')],
+          return _PropertySectionCard(
+            title: 'local_assets',
+            properties: [_PropertyItem(label: 'status', value: context.t.loading)],
           );
         }
 
         if (snapshot.hasError) {
           return _PropertySectionCard(
-            title: 'Local Assets',
-            properties: [_PropertyItem(label: 'Error', value: snapshot.error.toString())],
+            title: 'local_assets',
+            properties: [_PropertyItem(label: 'error', value: snapshot.error.toString())],
           );
         }
 
@@ -242,8 +243,8 @@ class _LocalAssetsSection extends ConsumerWidget {
 
         if (localAssets.isEmpty) {
           return _PropertySectionCard(
-            title: 'Local Assets',
-            properties: [_PropertyItem(label: 'Status', value: context.t.no_local_assets_found)],
+            title: 'local_assets',
+            properties: [_PropertyItem(label: 'status', value: context.t.no_local_assets_found)],
           );
         }
 
@@ -251,8 +252,8 @@ class _LocalAssetsSection extends ConsumerWidget {
           children: [
             if (localAssets.length > 1)
               _PropertySectionCard(
-                title: 'Local Assets Summary',
-                properties: [_PropertyItem(label: 'Total Count', value: localAssets.length.toString())],
+                title: 'local_assets',
+                properties: [_PropertyItem(label: 'total', value: localAssets.length.toString())],
               ),
             ...localAssets.map((localAsset) {
               return Padding(
@@ -284,16 +285,16 @@ class _RemoteAssetSection extends ConsumerWidget {
       future: assetService.getAllRemoteAssetDebugByChecksum(asset.checksum!),
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
-          return const _PropertySectionCard(
-            title: 'Remote Assets',
-            properties: [_PropertyItem(label: 'Status', value: 'Loading...')],
+          return _PropertySectionCard(
+            title: 'remote_assets',
+            properties: [_PropertyItem(label: 'status', value: context.t.loading)],
           );
         }
 
         if (snapshot.hasError) {
           return _PropertySectionCard(
-            title: 'Remote Assets',
-            properties: [_PropertyItem(label: 'Error', value: snapshot.error.toString())],
+            title: 'remote_assets',
+            properties: [_PropertyItem(label: 'error', value: snapshot.error.toString())],
           );
         }
 
@@ -301,8 +302,8 @@ class _RemoteAssetSection extends ConsumerWidget {
 
         if (remoteAsset == null) {
           return _PropertySectionCard(
-            title: 'Remote Assets',
-            properties: [_PropertyItem(label: 'Status', value: context.t.no_remote_assets_found)],
+            title: 'remote_assets',
+            properties: [_PropertyItem(label: 'status', value: context.t.no_remote_assets_found)],
           );
         }
 
@@ -327,7 +328,10 @@ class _PropertySectionCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(title, style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
+            Text(
+              title.tr(context: context),
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+            ),
             const SizedBox(height: 8),
             ...properties,
           ],
@@ -340,8 +344,9 @@ class _PropertySectionCard extends StatelessWidget {
 class _PropertyItem extends StatelessWidget {
   final String label;
   final String? value;
+  final bool? flag;
 
-  const _PropertyItem({required this.label, this.value});
+  const _PropertyItem({required this.label, this.value, this.flag});
 
   @override
   Widget build(BuildContext context) {
@@ -352,11 +357,14 @@ class _PropertyItem extends StatelessWidget {
         children: [
           SizedBox(
             width: 120,
-            child: Text('$label:', style: const TextStyle(fontWeight: FontWeight.w500)),
+            child: Text(
+              '${label.tr(context: context)}:',
+              style: const TextStyle(fontWeight: FontWeight.w500),
+            ),
           ),
           Expanded(
             child: Text(
-              value ?? context.t.not_available,
+              flag == null ? (value ?? context.t.not_available) : (flag! ? context.t.yes : context.t.no),
               style: TextStyle(color: Theme.of(context).colorScheme.secondary),
             ),
           ),

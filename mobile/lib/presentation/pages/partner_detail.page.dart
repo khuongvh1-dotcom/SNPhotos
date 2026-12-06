@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/domain/models/user.model.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
+import 'package:immich_mobile/generated/translations.g.dart';
 import 'package:immich_mobile/presentation/widgets/bottom_sheet/partner_detail_bottom_sheet.widget.dart';
 import 'package:immich_mobile/presentation/widgets/timeline/timeline.widget.dart';
 import 'package:immich_mobile/presentation/widgets/timeline/timeline_route_scope.dart';
@@ -79,7 +80,7 @@ class _InfoBoxState extends ConsumerState<_InfoBox> {
         context: context,
         toastType: ToastType.error,
         durationInSecond: 1,
-        msg: "Failed to toggle the timeline setting",
+        msg: context.t.errors.unable_to_update_timeline_display_status,
       );
     }
   }
@@ -105,13 +106,10 @@ class _InfoBoxState extends ConsumerState<_InfoBox> {
               padding: const EdgeInsets.all(8.0),
               child: ListTile(
                 title: Text(
-                  "Show in timeline",
+                  context.t.show_in_timeline,
                   style: context.textTheme.titleSmall?.copyWith(color: context.colorScheme.primary),
                 ),
-                subtitle: Text(
-                  "Show photos and videos from this user in your timeline",
-                  style: context.textTheme.bodyMedium,
-                ),
+                subtitle: Text(context.t.show_in_timeline_setting_description, style: context.textTheme.bodyMedium),
                 trailing: Switch(value: _inTimeline, onChanged: (_) => _toggleInTimeline()),
               ),
             ),

@@ -11,6 +11,7 @@ import 'package:immich_mobile/data/db/main/database.dart';
 import 'package:immich_mobile/domain/models/settings_key.dart';
 import 'package:immich_mobile/domain/services/store.service.dart';
 import 'package:immich_mobile/entities/store.entity.dart';
+import 'package:immich_mobile/gallery/company_providers.dart';
 import 'package:immich_mobile/generated/codegen_loader.g.dart';
 import 'package:immich_mobile/infrastructure/repositories/settings.repository.dart';
 import 'package:immich_mobile/infrastructure/repositories/store.repository.dart';
@@ -231,7 +232,7 @@ void main() {
     await tester.pumpConsumerWidget(
       Builder(
         builder: (context) => MediaQuery(
-          data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(1.3)),
+          data: MediaQuery.of(context).copyWith(textScaler: const TextScaler.linear(1.3)),
           child: const SpacesPage(),
         ),
       ),
@@ -257,6 +258,7 @@ void main() {
       const SpacesPage(),
       overrides: [
         ..._overrides([_space(id: 's1')]),
+        companyWorkspacesProvider.overrideWith((_) async => []),
         sharedSpaceApiRepositoryProvider.overrideWithValue(repository),
       ],
     );
@@ -288,6 +290,52 @@ void main() {
     expect(dialog, findsNothing);
     expect(tester.takeException(), isNull);
   });
+
+  for (final pending in [false, true]) {
+    testWidgets(
+      'creating a personal Space works while the company directory is ${pending ? 'loading' : 'unavailable'}',
+      (tester) async {
+        final directory = Completer<List<CompanyWorkspaceDto>?>();
+        final repository = _MockSharedSpaceApiRepository();
+        when(
+          () => repository.create('Personal photos'),
+        ).thenAnswer((_) async => _space(id: 'personal', name: 'Personal photos'));
+        await tester.pumpConsumerWidget(
+          const SpacesPage(),
+          overrides: [
+            ..._overrides(pending ? [_space(id: 'existing')] : []),
+            companyWorkspacesProvider.overrideWith(
+              (_) => pending
+                  ? directory.future
+                  : Future<List<CompanyWorkspaceDto>?>.error(ApiException(503, 'unavailable')),
+            ),
+            sharedSpaceApiRepositoryProvider.overrideWithValue(repository),
+          ],
+        );
+        await tester.tap(find.byKey(Key(pending ? 'spaces-create-button' : 'spaces-empty-create-button')));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 350));
+        final dialog = find.byType(AlertDialog);
+        expect(dialog, findsOneWidget);
+        expect(find.text('Personal'), findsOneWidget);
+        if (!pending) {
+          expect(find.text('Retry'), findsOneWidget);
+        }
+        final name = find.descendant(of: dialog, matching: find.byType(TextField)).first;
+        await tester.enterText(name, 'Personal photos');
+        await tester.pump();
+        final create = find.descendant(of: dialog, matching: find.widgetWithText(TextButton, 'Create'));
+        expect(tester.widget<TextButton>(create).onPressed, isNotNull);
+        await tester.tap(create);
+        await tester.pumpAndSettle();
+        verify(() => repository.create('Personal photos')).called(1);
+        expect(dialog, findsNothing);
+        if (pending) {
+          directory.complete([]);
+        }
+      },
+    );
+  }
 
   // ---------------------------------------------------------------------
   // Search

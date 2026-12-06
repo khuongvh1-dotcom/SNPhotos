@@ -136,7 +136,7 @@ class AlbumOptionsPage extends HookConsumerWidget {
         await ref.read(spaceAlbumActionsProvider).unlink(spaceId, album.id);
         ref.invalidate(albumSharedSpaceLinksProvider(album.id));
         if (context.mounted) {
-          ImmichToast.show(context: context, msg: 'Album unlinked', toastType: ToastType.success);
+          ImmichToast.show(context: context, msg: context.t.space_album_unlinked_success, toastType: ToastType.success);
         }
       } catch (_) {
         if (context.mounted) {

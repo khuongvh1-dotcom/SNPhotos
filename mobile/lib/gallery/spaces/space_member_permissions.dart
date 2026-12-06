@@ -19,14 +19,19 @@ SharedSpaceMemberManagementDto? _block(SharedSpaceResponseDto? space) {
   return optional.isPresent ? optional.value : null;
 }
 
-/// Whether the viewer may add members to [space]. A server that predates the feature sends no
-/// `memberManagement` block: fall back to today's rule (owners only).
+/// The server advertises invitation methods according to membership and sharing rights.
 bool canAddSpaceMembers(SharedSpaceResponseDto? space, SharedSpaceRole? role) =>
-    _block(space)?.canAddMembers ?? role == SharedSpaceRole.owner;
+    space != null &&
+    role != null &&
+    (space.emailInvitationsEnabled.orElse(false) == true ||
+        space.manualMemberInvitationsEnabled.orElse(false) == true) &&
+    (role == SharedSpaceRole.owner ||
+        role == SharedSpaceRole.spaceAdmin ||
+        space.canManageSharing.orElse(false) == true);
 
 /// Whether the viewer may switch members between viewer and editor. Same fail-closed fallback.
 bool canChangeSpaceRoles(SharedSpaceResponseDto? space, SharedSpaceRole? role) =>
-    _block(space)?.canChangeRoles ?? role == SharedSpaceRole.owner;
+    role == SharedSpaceRole.owner || (role == SharedSpaceRole.spaceAdmin && _block(space)?.canChangeRoles == true);
 
 /// Owner-only controls for the two per-space member-management overrides. Each is a
 /// three-way choice: server default, on, off. Renders nothing against an older server.

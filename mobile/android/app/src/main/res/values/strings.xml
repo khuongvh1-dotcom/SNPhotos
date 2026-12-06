@@ -10,4 +10,22 @@
   <string name="bg_downloader_notification_channel_description">Progress updates for uploads and downloads</string>
 
   <string name="background_worker_notification_channel_name">Background backup</string>
+  <string name="background_worker_title">Uploading media</string>
+  <string name="background_worker_scanning">Checking for new assets…</string>
+  <string name="widget_image">Widget Image</string>
+  <string name="widget_login">Log in to your Immich server</string>
+  <string name="widget_loading">Loading widget...</string>
+  <string name="widget_configuration">Widget Configuration</string>
+  <string name="widget_close">Close</string>
+  <string name="widget_warning">Warning</string>
+  <string name="widget_login_to_configure">You must log in inside the Immich App to configure this widget.</string>
+  <string name="widget_offline">No connection to the server is available. Please try again later.</string>
+  <string name="widget_album">Album</string>
+  <string name="widget_show_album">Show Album Name</string>
+  <string name="widget_none">None</string>
+  <string name="widget_favorites">Favorites</string>
+  <plurals name="widget_years_ago">
+    <item quantity="one">%d year ago</item>
+    <item quantity="other">%d years ago</item>
+  </plurals>
 </resources>

@@ -57,7 +57,7 @@ class PhotoWidget : GlanceAppWidget() {
         if (bitmap != null) {
           Image(
             provider = ImageProvider(bitmap),
-            contentDescription = "Widget Image",
+            contentDescription = context.getString(R.string.widget_image),
             contentScale = ContentScale.Crop,
             modifier = GlanceModifier.fillMaxSize()
           )
@@ -99,7 +99,7 @@ class PhotoWidget : GlanceAppWidget() {
                 modifier = GlanceModifier.fillMaxWidth().padding(16.dp),
                 contentAlignment = Alignment.Center
               ) {
-                Text("Log in to your Immich server", style = TextStyle(textAlign = TextAlign.Center, color = GlanceTheme.colors.primary))
+                Text(context.getString(R.string.widget_login), style = TextStyle(textAlign = TextAlign.Center, color = GlanceTheme.colors.primary))
               }
             } else {
               Row(
@@ -113,7 +113,7 @@ class PhotoWidget : GlanceAppWidget() {
 
                 Spacer(modifier = GlanceModifier.width(8.dp))
 
-                Text("Loading widget...", style = TextStyle(textAlign = TextAlign.Center, color = GlanceTheme.colors.primary))
+                Text(context.getString(R.string.widget_loading), style = TextStyle(textAlign = TextAlign.Center, color = GlanceTheme.colors.primary))
               }
             }
           }

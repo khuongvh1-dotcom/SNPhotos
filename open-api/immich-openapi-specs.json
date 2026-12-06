@@ -2157,6 +2157,58 @@
         "x-immich-state": "Stable"
       }
     },
+    "/admin/notifications/templates/organization-invitation/test": {
+      "post": {
+        "description": "Send an illustrative invitation using the draft template to the authenticated administrator.",
+        "operationId": "testOrganizationInvitationTemplateAdmin",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TemplateDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestEmailResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "Test organization invitation email",
+        "tags": [
+          "Notifications (admin)"
+        ],
+        "x-immich-admin-only": true,
+        "x-immich-history": [
+          {
+            "version": "v2",
+            "state": "Added"
+          }
+        ],
+        "x-immich-permission": "notification.create"
+      }
+    },
     "/admin/notifications/templates/{name}": {
       "post": {
         "description": "Retrieve a preview of the provided email template.",
@@ -5229,6 +5281,83 @@
         "x-immich-state": "Stable"
       }
     },
+    "/assets/company/{id}": {
+      "post": {
+        "deprecated": true,
+        "description": "This endpoint returns 410. Open an album in a Space to upload work photos.",
+        "operationId": "uploadCompanyAsset",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/AssetMediaCreateDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetMediaResponseDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "410": {
+            "description": "Upload work photos from an album in a Space."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "Retired company library upload",
+        "tags": [
+          "Assets",
+          "Deprecated"
+        ],
+        "x-immich-history": [
+          {
+            "version": "v1",
+            "state": "Added"
+          },
+          {
+            "version": "v1",
+            "state": "Beta"
+          },
+          {
+            "version": "v1",
+            "state": "Deprecated",
+            "replacementId": "uploadSpaceAlbumAsset"
+          }
+        ],
+        "x-immich-permission": "asset.upload",
+        "x-immich-state": "Deprecated"
+      }
+    },
     "/assets/copy": {
       "put": {
         "description": "Copy asset information like albums, tags, etc. from one asset to another.",
@@ -5543,6 +5672,148 @@
           }
         ],
         "x-immich-permission": "asset.update",
+        "x-immich-state": "Beta"
+      }
+    },
+    "/assets/space/{id}": {
+      "post": {
+        "operationId": "uploadSpaceAsset",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/AssetMediaCreateDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetMediaResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "Upload a photo or video into a Space",
+        "tags": [
+          "Assets"
+        ],
+        "x-immich-history": [
+          {
+            "version": "v1",
+            "state": "Added"
+          },
+          {
+            "version": "v1",
+            "state": "Beta"
+          }
+        ],
+        "x-immich-permission": "asset.upload",
+        "x-immich-state": "Beta"
+      }
+    },
+    "/assets/space/{id}/albums/{albumId}": {
+      "post": {
+        "operationId": "uploadSpaceAlbumAsset",
+        "parameters": [
+          {
+            "name": "albumId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/AssetMediaCreateDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssetMediaResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "Upload a photo or video into a selected Space album",
+        "tags": [
+          "Assets"
+        ],
+        "x-immich-history": [
+          {
+            "version": "v1",
+            "state": "Added"
+          },
+          {
+            "version": "v1",
+            "state": "Beta"
+          }
+        ],
+        "x-immich-permission": "asset.upload",
         "x-immich-state": "Beta"
       }
     },
@@ -8837,6 +9108,527 @@
           }
         ],
         "x-immich-permission": "clusterGroup.read"
+      }
+    },
+    "/companies": {
+      "get": {
+        "operationId": "getMyCompanies",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CompanyWorkspaceDto"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "tags": [
+          "Users"
+        ],
+        "x-immich-permission": "user.read"
+      },
+      "post": {
+        "operationId": "createCompany",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompanyCreateDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompanyWorkspaceDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "tags": [
+          "Users"
+        ],
+        "x-immich-permission": "album.create"
+      }
+    },
+    "/companies/invitations/preview": {
+      "post": {
+        "operationId": "previewCompanyInvitation",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompanyJoinDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompanyInvitationPreviewDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "tags": [
+          "Users"
+        ],
+        "x-immich-permission": "user.read"
+      }
+    },
+    "/companies/join": {
+      "post": {
+        "operationId": "joinCompany",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompanyJoinDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "tags": [
+          "Users"
+        ],
+        "x-immich-permission": "album.share"
+      }
+    },
+    "/companies/{id}/billing-profile": {
+      "put": {
+        "operationId": "updateCompanyBillingProfile",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompanyBillingProfileDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "tags": [
+          "Users"
+        ],
+        "x-immich-permission": "user.update"
+      }
+    },
+    "/companies/{id}/employee-invitations": {
+      "get": {
+        "operationId": "getCompanyEmployeeInvitations",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CompanyEmployeeInvitationDto"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "tags": [
+          "Users"
+        ],
+        "x-immich-permission": "user.read"
+      },
+      "post": {
+        "operationId": "inviteCompanyEmployee",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompanyEmployeeInviteDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompanyEmployeeInviteResultDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "tags": [
+          "Users"
+        ],
+        "x-immich-permission": "album.share"
+      }
+    },
+    "/companies/{id}/invitations": {
+      "post": {
+        "operationId": "createCompanyInvitation",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompanyInvitationDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "tags": [
+          "Users"
+        ],
+        "x-immich-permission": "album.share"
+      }
+    },
+    "/companies/{id}/management": {
+      "get": {
+        "operationId": "getCompanyManagement",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CompanyManagementDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "tags": [
+          "Users"
+        ],
+        "x-immich-permission": "user.read"
+      }
+    },
+    "/companies/{id}/members/{memberId}": {
+      "delete": {
+        "operationId": "removeCompanyMember",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "memberId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "tags": [
+          "Users"
+        ],
+        "x-immich-permission": "album.share"
+      }
+    },
+    "/companies/{id}/members/{memberId}/allocation": {
+      "put": {
+        "operationId": "setCompanyMemberAllocation",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "memberId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompanyMemberLimitDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "tags": [
+          "Users"
+        ],
+        "x-immich-permission": "album.share"
+      }
+    },
+    "/companies/{id}/name": {
+      "put": {
+        "operationId": "updateCompanyName",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompanyCreateDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "tags": [
+          "Users"
+        ],
+        "x-immich-permission": "user.update"
       }
     },
     "/config": {
@@ -20206,6 +20998,23 @@
         "operationId": "getSpaceActivities",
         "parameters": [
           {
+            "name": "category",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "visits",
+                "sharing",
+                "members",
+                "photos",
+                "albums",
+                "people",
+                "settings"
+              ]
+            }
+          },
+          {
             "name": "id",
             "required": true,
             "in": "path",
@@ -20590,6 +21399,70 @@
           }
         ],
         "x-immich-permission": "sharedSpace.read",
+        "x-immich-state": "Beta"
+      },
+      "post": {
+        "operationId": "createSpaceAlbum",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpaceAlbumCreateDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpaceAlbumCreatedDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "Create an album in a Space",
+        "tags": [
+          "Shared Spaces"
+        ],
+        "x-immich-history": [
+          {
+            "version": "v1",
+            "state": "Added"
+          },
+          {
+            "version": "v1",
+            "state": "Beta"
+          }
+        ],
+        "x-immich-permission": "sharedSpaceAlbum.create",
         "x-immich-state": "Beta"
       }
     },
@@ -21393,6 +22266,100 @@
         "x-immich-state": "Stable"
       }
     },
+    "/shared-spaces/{id}/email-invitations": {
+      "post": {
+        "operationId": "inviteSpaceMemberByEmail",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpaceEmailInvitationDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "tags": [
+          "Shared Spaces"
+        ],
+        "x-immich-permission": "sharedSpaceMember.create"
+      }
+    },
+    "/shared-spaces/{id}/email-invitations/accept": {
+      "post": {
+        "operationId": "acceptSpaceMemberEmail",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpaceInvitationCodeDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "tags": [
+          "Shared Spaces"
+        ],
+        "x-immich-permission": "sharedSpace.read"
+      }
+    },
     "/shared-spaces/{id}/faces/{assetFaceId}": {
       "delete": {
         "description": "Permanently delete a face box drawn by a space Owner/Editor. Refused for a detected face -- FaceDelete stays owner-only for those.",
@@ -21453,6 +22420,442 @@
         ],
         "x-immich-permission": "sharedSpace.update",
         "x-immich-state": "Stable"
+      }
+    },
+    "/shared-spaces/{id}/invitations": {
+      "post": {
+        "operationId": "createSpaceInvitation",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpaceInvitationCreateDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpaceInvitationCodeDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "tags": [
+          "Shared Spaces"
+        ],
+        "x-immich-permission": "sharedSpaceMember.create"
+      }
+    },
+    "/shared-spaces/{id}/invitations/join": {
+      "post": {
+        "operationId": "joinSpaceInvitation",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpaceInvitationCodeDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "tags": [
+          "Shared Spaces"
+        ],
+        "x-immich-permission": "sharedSpace.read"
+      }
+    },
+    "/shared-spaces/{id}/invitations/preview": {
+      "post": {
+        "operationId": "previewSpaceInvitation",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpaceInvitationCodeDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpaceInvitationPreviewDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Shared Spaces"
+        ]
+      }
+    },
+    "/shared-spaces/{id}/join-link": {
+      "get": {
+        "operationId": "getSpaceJoinLink",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpaceJoinLinkResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "tags": [
+          "Shared Spaces"
+        ],
+        "x-immich-permission": "sharedSpaceMember.create"
+      },
+      "patch": {
+        "operationId": "updateSpaceJoinLink",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpaceJoinLinkActionDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpaceJoinLinkResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "tags": [
+          "Shared Spaces"
+        ],
+        "x-immich-permission": "sharedSpaceMember.create"
+      }
+    },
+    "/shared-spaces/{id}/join-link/preview": {
+      "post": {
+        "operationId": "previewSpaceJoinLink",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpaceJoinVisitDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpaceJoinStatusDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Shared Spaces"
+        ]
+      }
+    },
+    "/shared-spaces/{id}/join-link/request": {
+      "post": {
+        "operationId": "requestSpaceJoin",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpaceInvitationCodeDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpaceJoinStatusDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "tags": [
+          "Shared Spaces"
+        ],
+        "x-immich-permission": "sharedSpace.read"
+      }
+    },
+    "/shared-spaces/{id}/join-link/review": {
+      "post": {
+        "operationId": "reviewSpaceJoin",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpaceJoinReviewDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "tags": [
+          "Shared Spaces"
+        ],
+        "x-immich-permission": "sharedSpaceMember.create"
+      }
+    },
+    "/shared-spaces/{id}/join-link/status": {
+      "post": {
+        "operationId": "getSpaceJoinStatus",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpaceJoinVisitDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpaceJoinStatusDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "tags": [
+          "Shared Spaces"
+        ],
+        "x-immich-permission": "sharedSpace.read"
       }
     },
     "/shared-spaces/{id}/libraries": {
@@ -21632,6 +23035,73 @@
           }
         ],
         "x-immich-permission": "sharedSpace.read",
+        "x-immich-state": "Beta"
+      }
+    },
+    "/shared-spaces/{id}/member-invitation-link": {
+      "post": {
+        "description": "A Space owner or administrator shares this link with its named recipient. Accepting grants the selected Space role, defaulting to Contributor.",
+        "operationId": "createSpaceMemberInvitationLink",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpaceEmailInvitationDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpaceInvitationCodeDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "summary": "Create a named Space invitation link",
+        "tags": [
+          "Shared Spaces"
+        ],
+        "x-immich-history": [
+          {
+            "version": "v1",
+            "state": "Added"
+          },
+          {
+            "version": "v1",
+            "state": "Beta"
+          }
+        ],
+        "x-immich-permission": "sharedSpaceMember.create",
         "x-immich-state": "Beta"
       }
     },
@@ -24183,6 +25653,144 @@
         ],
         "x-immich-permission": "sharedSpace.read",
         "x-immich-state": "Beta"
+      }
+    },
+    "/shared-spaces/{id}/storage-settings": {
+      "get": {
+        "operationId": "getSpaceStorageSettings",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpaceStorageSettingsDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "tags": [
+          "Shared Spaces"
+        ],
+        "x-immich-permission": "sharedSpace.read"
+      },
+      "put": {
+        "operationId": "setSpaceStorageMode",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpaceStorageModeDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "tags": [
+          "Shared Spaces"
+        ],
+        "x-immich-permission": "sharedSpace.update"
+      }
+    },
+    "/shared-spaces/{id}/storage-settings/members/{userId}": {
+      "put": {
+        "operationId": "setSpaceMemberStorageLimit",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "userId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpaceMemberStorageLimitDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "tags": [
+          "Shared Spaces"
+        ],
+        "x-immich-permission": "sharedSpace.update"
       }
     },
     "/shared-spaces/{id}/timeline-hide-preview": {
@@ -29719,6 +31327,13 @@
       }
     },
     "schemas": {
+      "AccountPlanKind": {
+        "enum": [
+          "personal",
+          "company"
+        ],
+        "type": "string"
+      },
       "ActivityCreateDto": {
         "description": "Activity create",
         "properties": {
@@ -31218,6 +32833,13 @@
             "description": "Allow a people merge to combine two of another user's people, or two people in a shared space the actor cannot edit, into one (a destructive collapse). Re-points that only move a single person to another identity are always allowed. When off, such combining merges are blocked; when on, each still requires an explicit confirmation.",
             "type": "boolean"
           },
+          "personalDefaultQuotaMB": {
+            "description": "Storage quota in decimal MB for new personal accounts. A blank value means unlimited.",
+            "maximum": 9007199254,
+            "minimum": 0,
+            "nullable": true,
+            "type": "integer"
+          },
           "publicUsers": {
             "description": "Public users",
             "type": "boolean"
@@ -31229,11 +32851,16 @@
           "spaceEditorsCanChangeRoles": {
             "description": "Let editors of a shared space switch members between viewer and editor. A space owner can override this per space.",
             "type": "boolean"
+          },
+          "spaceEmailInvitationsEnabled": {
+            "description": "Allow Space managers to invite members by email. Requires SMTP and an external server URL.",
+            "type": "boolean"
           }
         },
         "required": [
           "externalDomain",
           "loginPageMessage",
+          "personalDefaultQuotaMB",
           "publicUsers"
         ],
         "type": "object"
@@ -31404,6 +33031,26 @@
           },
           "albumUpdateTemplate": {
             "description": "Album update template",
+            "type": "string"
+          },
+          "organizationInvitationTemplate": {
+            "description": "Organization employee invitation email template",
+            "type": "string"
+          },
+          "spaceInvitationTemplate": {
+            "description": "Named Space invitation email template",
+            "type": "string"
+          },
+          "spaceJoinApprovedTemplate": {
+            "description": "Approved Space join request email template",
+            "type": "string"
+          },
+          "spaceJoinDeniedTemplate": {
+            "description": "Denied Space join request email template",
+            "type": "string"
+          },
+          "spaceJoinRequestTemplate": {
+            "description": "Space join request email template",
             "type": "string"
           },
           "welcomeTemplate": {
@@ -34502,6 +36149,307 @@
           "p3"
         ],
         "type": "string"
+      },
+      "CompanyBillingProfileDto": {
+        "properties": {
+          "billingAddress": {
+            "maxLength": 1000,
+            "type": "string"
+          },
+          "billingEmail": {
+            "maxLength": 254,
+            "type": "string"
+          },
+          "legalName": {
+            "maxLength": 250,
+            "type": "string"
+          },
+          "taxId": {
+            "maxLength": 64,
+            "type": "string"
+          }
+        },
+        "required": [
+          "billingAddress",
+          "billingEmail",
+          "legalName",
+          "taxId"
+        ],
+        "type": "object"
+      },
+      "CompanyCreateDto": {
+        "properties": {
+          "name": {
+            "maxLength": 150,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "CompanyEmployeeInvitationDto": {
+        "properties": {
+          "delivery": {
+            "enum": [
+              "queued"
+            ],
+            "type": "string"
+          },
+          "email": {
+            "format": "email",
+            "pattern": "^(?!\\.)(?!.*\\.\\.)([A-Za-z0-9_'+\\-\\.]*)[A-Za-z0-9_+-]@([A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$",
+            "type": "string"
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "expired"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "delivery",
+          "email",
+          "expiresAt",
+          "id",
+          "status"
+        ],
+        "type": "object"
+      },
+      "CompanyEmployeeInviteDto": {
+        "properties": {
+          "email": {
+            "maxLength": 254,
+            "type": "string"
+          }
+        },
+        "required": [
+          "email"
+        ],
+        "type": "object"
+      },
+      "CompanyEmployeeInviteResultDto": {
+        "properties": {
+          "delivery": {
+            "enum": [
+              "queued"
+            ],
+            "type": "string"
+          },
+          "email": {
+            "format": "email",
+            "pattern": "^(?!\\.)(?!.*\\.\\.)([A-Za-z0-9_'+\\-\\.]*)[A-Za-z0-9_+-]@([A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$",
+            "type": "string"
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "delivery",
+          "email",
+          "expiresAt",
+          "id"
+        ],
+        "type": "object"
+      },
+      "CompanyInvitationDto": {
+        "properties": {
+          "code": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "type": "object"
+      },
+      "CompanyInvitationPreviewDto": {
+        "properties": {
+          "companyId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "companyName": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$",
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "ready",
+              "expired",
+              "member"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "companyId",
+          "companyName",
+          "expiresAt",
+          "state"
+        ],
+        "type": "object"
+      },
+      "CompanyJoinDto": {
+        "properties": {
+          "code": {
+            "pattern": "^[A-Za-z0-9_-]{43}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "type": "object"
+      },
+      "CompanyManagementDto": {
+        "properties": {
+          "allocatedBytes": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "availableBytes": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "nullable": true,
+            "type": "integer"
+          },
+          "billingProfile": {
+            "$ref": "#/components/schemas/CompanyBillingProfileDto"
+          },
+          "members": {
+            "items": {
+              "properties": {
+                "email": {
+                  "type": "string"
+                },
+                "limitBytes": {
+                  "maximum": 9007199254740991,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "usedBytes": {
+                  "maximum": 9007199254740991,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "userId": {
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "userId",
+                "name",
+                "email",
+                "limitBytes",
+                "usedBytes"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "quotaBytes": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "nullable": true,
+            "type": "integer"
+          },
+          "usedBytes": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "allocatedBytes",
+          "availableBytes",
+          "members",
+          "quotaBytes",
+          "usedBytes"
+        ],
+        "type": "object"
+      },
+      "CompanyMemberLimitDto": {
+        "properties": {
+          "limitBytes": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "limitBytes"
+        ],
+        "type": "object"
+      },
+      "CompanyWorkspaceDto": {
+        "properties": {
+          "active": {
+            "type": "boolean"
+          },
+          "albumId": {
+            "deprecated": true,
+            "description": "Legacy compatibility field. Use company id for management.",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "isOwner": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "supportsEmployeeInvitations": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "active",
+          "albumId",
+          "id",
+          "isOwner",
+          "name"
+        ],
+        "type": "object"
       },
       "ContributorCountResponseDto": {
         "properties": {
@@ -44496,6 +46444,12 @@
             "default": "primary",
             "description": "Space color"
           },
+          "companyId": {
+            "format": "uuid",
+            "nullable": true,
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
           "description": {
             "description": "Space description",
             "maxLength": 500,
@@ -45080,6 +47034,9 @@
             "minimum": -9007199254740991,
             "type": "integer"
           },
+          "canManageSharing": {
+            "type": "boolean"
+          },
           "color": {
             "allOf": [
               {
@@ -45088,6 +47045,18 @@
             ],
             "description": "Space color",
             "nullable": true
+          },
+          "companyId": {
+            "format": "uuid",
+            "nullable": true,
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          },
+          "companyOwnerId": {
+            "format": "uuid",
+            "nullable": true,
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
           },
           "createdAt": {
             "description": "Creation date",
@@ -45102,6 +47071,9 @@
             "nullable": true,
             "type": "string"
           },
+          "emailInvitationsEnabled": {
+            "type": "boolean"
+          },
           "faceRecognitionEnabled": {
             "description": "Whether face recognition is enabled for this space",
             "type": "boolean"
@@ -45113,6 +47085,9 @@
           "id": {
             "description": "Space ID",
             "type": "string"
+          },
+          "isCompanySpace": {
+            "type": "boolean"
           },
           "lastActivityAt": {
             "description": "Last activity timestamp (most recent asset add)",
@@ -45147,11 +47122,26 @@
             },
             "type": "array"
           },
+          "manualMemberInvitationsEnabled": {
+            "type": "boolean"
+          },
           "memberCount": {
             "description": "Number of members",
             "maximum": 9007199254740991,
             "minimum": -9007199254740991,
             "type": "integer"
+          },
+          "memberInvitationRoles": {
+            "items": {
+              "enum": [
+                "viewer",
+                "contributor",
+                "editor",
+                "space_admin"
+              ],
+              "type": "string"
+            },
+            "type": "array"
           },
           "memberManagement": {
             "$ref": "#/components/schemas/SharedSpaceMemberManagementDto",
@@ -45192,6 +47182,12 @@
             },
             "type": "array"
           },
+          "supportsActivityFilters": {
+            "type": "boolean"
+          },
+          "supportsStorageSettings": {
+            "type": "boolean"
+          },
           "thumbnailAssetId": {
             "description": "Thumbnail asset ID",
             "nullable": true,
@@ -45221,10 +47217,19 @@
       "SharedSpaceRole": {
         "enum": [
           "owner",
+          "space_admin",
           "editor",
+          "contributor",
           "viewer"
         ],
-        "type": "string"
+        "type": "string",
+        "x-enumNames": [
+          "Owner",
+          "Admin",
+          "Editor",
+          "Contributor",
+          "Viewer"
+        ]
       },
       "SharedSpaceTimelineHidePreviewDto": {
         "properties": {
@@ -46528,6 +48533,36 @@
         ],
         "type": "string"
       },
+      "SpaceAlbumCreateDto": {
+        "properties": {
+          "folderId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 255,
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "SpaceAlbumCreatedDto": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
       "SpaceAssetFaceCreateDto": {
         "properties": {
           "height": {
@@ -46659,6 +48694,257 @@
         ],
         "type": "object"
       },
+      "SpaceEmailInvitationDto": {
+        "properties": {
+          "email": {
+            "type": "string"
+          },
+          "role": {
+            "enum": [
+              "viewer",
+              "contributor",
+              "editor",
+              "space_admin"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "email"
+        ],
+        "type": "object"
+      },
+      "SpaceInvitationCodeDto": {
+        "properties": {
+          "code": {
+            "pattern": "^[A-Za-z0-9_-]{43}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "type": "object"
+      },
+      "SpaceInvitationCreateDto": {
+        "properties": {
+          "role": {
+            "$ref": "#/components/schemas/SpaceInvitationRole"
+          }
+        },
+        "required": [
+          "role"
+        ],
+        "type": "object"
+      },
+      "SpaceInvitationPreviewDto": {
+        "properties": {
+          "inviterName": {
+            "nullable": true,
+            "type": "string"
+          },
+          "role": {
+            "$ref": "#/components/schemas/SpaceInvitationRole"
+          },
+          "spaceName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "inviterName",
+          "role",
+          "spaceName"
+        ],
+        "type": "object"
+      },
+      "SpaceInvitationRole": {
+        "enum": [
+          "viewer",
+          "editor"
+        ],
+        "type": "string"
+      },
+      "SpaceJoinLinkActionDto": {
+        "properties": {
+          "action": {
+            "enum": [
+              "create",
+              "replace",
+              "pause",
+              "resume",
+              "set_mode"
+            ],
+            "type": "string"
+          },
+          "mode": {
+            "enum": [
+              "restricted",
+              "public"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "type": "object"
+      },
+      "SpaceJoinLinkResponseDto": {
+        "properties": {
+          "company": {
+            "type": "boolean"
+          },
+          "latestVisitId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "link": {
+            "nullable": true,
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "enabled": {
+                "type": "boolean"
+              },
+              "issuerName": {
+                "type": "string"
+              },
+              "mode": {
+                "enum": [
+                  "restricted",
+                  "public"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "issuerName",
+              "enabled"
+            ],
+            "type": "object"
+          },
+          "requests": {
+            "items": {
+              "properties": {
+                "email": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "userId": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "userId",
+                "name",
+                "email"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "supportsLinkModes": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "company",
+          "link",
+          "requests"
+        ],
+        "type": "object"
+      },
+      "SpaceJoinReviewDto": {
+        "properties": {
+          "role": {
+            "enum": [
+              "viewer",
+              "contributor",
+              "editor"
+            ],
+            "type": "string"
+          },
+          "userId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "userId"
+        ],
+        "type": "object"
+      },
+      "SpaceJoinStatusDto": {
+        "properties": {
+          "company": {
+            "type": "boolean"
+          },
+          "companyName": {
+            "nullable": true,
+            "type": "string"
+          },
+          "inviterName": {
+            "type": "string"
+          },
+          "spaceName": {
+            "nullable": true,
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "sign_in",
+              "ineligible",
+              "member",
+              "ready",
+              "pending",
+              "denied"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "company",
+          "companyName",
+          "inviterName",
+          "spaceName",
+          "state"
+        ],
+        "type": "object"
+      },
+      "SpaceJoinVisitDto": {
+        "properties": {
+          "code": {
+            "pattern": "^[A-Za-z0-9_-]{43}$",
+            "type": "string"
+          },
+          "opened": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "type": "object"
+      },
+      "SpaceMemberStorageLimitDto": {
+        "properties": {
+          "limitBytes": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "nullable": true,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "limitBytes"
+        ],
+        "type": "object"
+      },
       "SpaceRepresentativeFaceUpdateDto": {
         "properties": {
           "assetFaceId": {
@@ -46671,6 +48957,86 @@
         },
         "required": [
           "assetFaceId"
+        ],
+        "type": "object"
+      },
+      "SpaceStorageModeDto": {
+        "properties": {
+          "mode": {
+            "enum": [
+              "owner",
+              "contributor"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "mode"
+        ],
+        "type": "object"
+      },
+      "SpaceStorageSettingsDto": {
+        "properties": {
+          "members": {
+            "items": {
+              "properties": {
+                "email": {
+                  "type": "string"
+                },
+                "limitBytes": {
+                  "maximum": 9007199254740991,
+                  "minimum": 0,
+                  "nullable": true,
+                  "type": "integer"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "usedBytes": {
+                  "maximum": 9007199254740991,
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "userId": {
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "userId",
+                "name",
+                "email",
+                "usedBytes",
+                "limitBytes"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "mode": {
+            "enum": [
+              "owner",
+              "contributor"
+            ],
+            "type": "string"
+          },
+          "unattributedBytes": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "usedBytes": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "members",
+          "mode",
+          "unattributedBytes",
+          "usedBytes"
         ],
         "type": "object"
       },
@@ -51084,6 +53450,22 @@
       },
       "UserAdminResponseDto": {
         "properties": {
+          "accountPlan": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AccountPlanKind"
+              }
+            ],
+            "description": "Purchased plan of this library owner",
+            "nullable": true
+          },
+          "accountPlanQuotaSizeInBytes": {
+            "description": "Storage included in the purchased plan",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "nullable": true,
+            "type": "integer"
+          },
           "avatarColor": {
             "$ref": "#/components/schemas/UserAvatarColor"
           },
@@ -51213,6 +53595,15 @@
       },
       "UserAdminUpdateDto": {
         "properties": {
+          "accountPlan": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AccountPlanKind"
+              }
+            ],
+            "description": "Purchased plan assigned by the server administrator",
+            "nullable": true
+          },
           "avatarColor": {
             "allOf": [
               {

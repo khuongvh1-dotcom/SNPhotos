@@ -1,4 +1,22 @@
 {
-  "buy": "Hỗ trợ Noodle Gallery",
-  "purchase_button_buy_immich": "Hỗ trợ Noodle Gallery"
+  "buy": "Hỗ trợ SNPhotos",
+  "purchase_button_buy_immich": "Hỗ trợ SNPhotos",
+  "assets_deleted_permanently_from_server": "Đã xóa vĩnh viễn {count} mục khỏi máy chủ SNPhotos",
+  "assets_trashed_from_server": "Đã chuyển {count} mục vào thùng rác trên máy chủ SNPhotos",
+  "cache_settings_subtitle": "Quản lý bộ nhớ đệm của ứng dụng SNPhotos trên điện thoại",
+  "control_bottom_app_bar_delete_from_immich": "Xóa khỏi SNPhotos",
+  "delete_dialog_alert_remote": "Những mục này sẽ bị xóa vĩnh viễn khỏi máy chủ SNPhotos.",
+  "download_sucess_android": "Đã tải tệp xuống thư mục DCIM/NoodleGallery",
+  "ignore_icloud_photos_description": "Ảnh lưu trên iCloud sẽ không được tải lên máy chủ SNPhotos.",
+  "immich_web_interface": "Giao diện web SNPhotos",
+  "permission_onboarding_permission_denied": "Quyền truy cập đã bị từ chối. Hãy cấp quyền truy cập ảnh và video trong Cài đặt để dùng SNPhotos.",
+  "permission_onboarding_permission_limited": "SNPhotos chỉ được truy cập một số mục. Để sao lưu và quản lý toàn bộ thư viện, hãy cấp quyền truy cập tất cả ảnh và video trong Cài đặt.",
+  "permission_onboarding_request": "SNPhotos cần quyền xem ảnh và video của bạn.",
+  "purchase_license_subtitle": "Hỗ trợ SNPhotos để góp phần duy trì và phát triển dịch vụ.",
+  "settings_require_restart": "Hãy khởi động lại SNPhotos để áp dụng cài đặt này.",
+  "trash_page_empty_trash_dialog_content": "Dọn sạch thùng rác? Các mục trong đó sẽ bị xóa vĩnh viễn khỏi SNPhotos.",
+  "install_app_title": "Cài đặt SNPhotos",
+  "purchase_discord_title": "Bạn muốn hỗ trợ SNPhotos?",
+  "purchase_github_description": "Hãy đánh dấu sao trên GitHub để nhiều người biết đến SNPhotos hơn.",
+  "purchase_panel_info_2": "Chúng tôi cam kết không thu phí để mở khóa tính năng. Nếu muốn hỗ trợ việc phát triển SNPhotos, bạn có thể liên hệ qua Discord."
 }

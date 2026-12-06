@@ -127,7 +127,7 @@ class _PlaceList extends ConsumerWidget {
           child: Padding(
             padding: const EdgeInsets.all(20.0),
             child: Text(
-              'Error loading places: $error, stack: $stack',
+              '${context.t.snphotos_mobile_places_error}\n$error\n$stack',
               style: TextStyle(color: context.colorScheme.error),
             ),
           ),

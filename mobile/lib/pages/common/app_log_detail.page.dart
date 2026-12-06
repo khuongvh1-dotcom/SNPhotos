@@ -83,7 +83,7 @@ class AppLogDetailPage extends HookWidget {
             Padding(
               padding: const EdgeInsets.only(bottom: 8.0),
               child: Text(
-                "FROM",
+                context.t.source,
                 style: TextStyle(fontSize: 12.0, color: context.primaryColor, fontWeight: FontWeight.bold),
               ),
             ),
@@ -110,10 +110,11 @@ class AppLogDetailPage extends HookWidget {
       body: SafeArea(
         child: ListView(
           children: [
-            buildTextWithCopyButton("MESSAGE", logMessage.message),
-            if (logMessage.error != null) buildTextWithCopyButton("DETAILS", logMessage.error.toString()),
+            buildTextWithCopyButton(context.t.snphotos_mobile_log_message, logMessage.message),
+            if (logMessage.error != null) buildTextWithCopyButton(context.t.details, logMessage.error.toString()),
             if (logMessage.logger != null) buildLogContext(logMessage.logger.toString()),
-            if (logMessage.stack != null) buildTextWithCopyButton("STACK TRACE", logMessage.stack.toString()),
+            if (logMessage.stack != null)
+              buildTextWithCopyButton(context.t.snphotos_mobile_stack_trace, logMessage.stack.toString()),
           ],
         ),
       ),

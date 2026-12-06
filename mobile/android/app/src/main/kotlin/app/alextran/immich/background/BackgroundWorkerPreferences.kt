@@ -1,5 +1,6 @@
 package app.alextran.immich.background
 
+import app.alextran.immich.R
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
@@ -15,8 +16,6 @@ class BackgroundWorkerPreferences(private val ctx: Context) {
 
     private const val DEFAULT_MIN_DELAY_SECONDS = 30L
     private const val DEFAULT_REQUIRE_CHARGING = false
-    private const val DEFAULT_NOTIF_TITLE = "Uploading media"
-    private const val DEFAULT_NOTIF_MSG = "Checking for new assets…"
   }
 
   private val sp: SharedPreferences by lazy {
@@ -51,8 +50,8 @@ class BackgroundWorkerPreferences(private val ctx: Context) {
 
   fun getNotificationConfig(): Pair<String, String> {
     val title =
-      sp.getString(SHARED_PREF_NOTIF_TITLE_KEY, DEFAULT_NOTIF_TITLE) ?: DEFAULT_NOTIF_TITLE
-    val message = sp.getString(SHARED_PREF_NOTIF_MSG_KEY, DEFAULT_NOTIF_MSG) ?: DEFAULT_NOTIF_MSG
+      sp.getString(SHARED_PREF_NOTIF_TITLE_KEY, null) ?: ctx.getString(R.string.background_worker_title)
+    val message = sp.getString(SHARED_PREF_NOTIF_MSG_KEY, null) ?: ctx.getString(R.string.background_worker_scanning)
     return Pair(title, message)
   }
 

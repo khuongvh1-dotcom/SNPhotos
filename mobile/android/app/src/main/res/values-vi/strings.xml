@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="memory_widget_title">Kỷ niệm</string>
+  <string name="random_widget_title">Ảnh ngẫu nhiên</string>
+  <string name="memory_widget_description">Xem kỷ niệm từ Immich.</string>
+  <string name="random_widget_description">Xem một ảnh ngẫu nhiên từ thư viện hoặc một album.</string>
+  <string name="bg_downloader_notification_channel_name">Tải lên và tải xuống</string>
+  <string name="bg_downloader_notification_channel_description">Tiến độ tải lên và tải xuống</string>
+  <string name="background_worker_notification_channel_name">Sao lưu trong nền</string>
+  <string name="background_worker_title">Đang tải ảnh và video lên</string>
+  <string name="background_worker_scanning">Đang tìm ảnh và video mới…</string>
+  <string name="widget_image">Ảnh trong tiện ích</string>
+  <string name="widget_login">Đăng nhập vào máy chủ Immich</string>
+  <string name="widget_loading">Đang tải tiện ích…</string>
+  <string name="widget_configuration">Cài đặt tiện ích</string>
+  <string name="widget_close">Đóng</string>
+  <string name="widget_warning">Cảnh báo</string>
+  <string name="widget_login_to_configure">Đăng nhập vào ứng dụng Immich để cài đặt tiện ích này.</string>
+  <string name="widget_offline">Không thể kết nối với máy chủ. Vui lòng thử lại sau.</string>
+  <string name="widget_album">Album</string>
+  <string name="widget_show_album">Hiện tên album</string>
+  <string name="widget_none">Không chọn</string>
+  <string name="widget_favorites">Yêu thích</string>
+  <plurals name="widget_years_ago">
+    <item quantity="other">%d năm trước</item>
+  </plurals>
+</resources>

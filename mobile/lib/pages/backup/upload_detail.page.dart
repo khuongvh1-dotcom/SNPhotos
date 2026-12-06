@@ -102,7 +102,7 @@ class _UploadDetailPageState extends ConsumerState<UploadDetailPage> {
           SliverToBoxAdapter(
             child: _buildSectionHeader(
               context,
-              title: "Downloading from iCloud",
+              title: context.t.downloading_from_icloud,
               count: iCloudProgress.length,
               color: context.colorScheme.tertiary,
             ),

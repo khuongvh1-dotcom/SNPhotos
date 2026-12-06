@@ -77,7 +77,7 @@ class _PeopleCollectionPageState extends ConsumerState<PeopleCollectionPage> {
               onPersonTap: (person) => unawaited(context.pushRoute(PersonRoute(person: person))),
             );
           },
-          error: (error, stack) => const Text("error"),
+          error: (error, stack) => Text(context.t.errors.failed_to_load_people),
           loading: () => const Center(child: CircularProgressIndicator()),
         ),
       ),
