@@ -22,9 +22,13 @@ class CreateSpaceDialog extends HookConsumerWidget {
 
     return AlertDialog(
       scrollable: true,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+      constraints: const BoxConstraints.tightFor(width: 440),
       title: Text(context.t.spaces_create),
       content: Column(
         mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 16,
         children: [
           TextField(
             onChanged: (value) => name.value = value,
@@ -40,7 +44,10 @@ class CreateSpaceDialog extends HookConsumerWidget {
             DropdownButtonFormField<String>(
               initialValue: company?.id ?? '',
               isExpanded: true,
-              decoration: InputDecoration(labelText: context.t.snphotos_space_scope),
+              decoration: InputDecoration(
+                labelText: context.t.snphotos_space_scope,
+                helper: company == null ? null : Text(context.t.snphotos_company_space_visibility),
+              ),
               items: [
                 DropdownMenuItem(value: '', child: Text(context.t.snphotos_personal_space)),
                 if (company != null && !companies.any((c) => c.id == company.id))
@@ -60,9 +67,7 @@ class CreateSpaceDialog extends HookConsumerWidget {
               ],
               onChanged: (id) => selection.value = companies.where((c) => c.id == id).firstOrNull,
             ),
-            if (company != null) Text(context.t.snphotos_company_space_visibility),
           ],
-          const SizedBox(height: 8),
           TextField(
             onChanged: (value) => description.value = value,
             decoration: InputDecoration(

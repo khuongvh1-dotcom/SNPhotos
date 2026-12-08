@@ -8,6 +8,7 @@ import 'package:immich_mobile/gallery/spaces/create_space_dialog.dart';
 import 'package:immich_mobile/gallery/spaces/space_email_invitation_dialog.dart';
 import 'package:immich_mobile/providers/api.provider.dart';
 import 'package:immich_mobile/services/api.service.dart';
+import 'package:immich_mobile/theme/theme_data.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:openapi/api.dart';
 
@@ -59,6 +60,45 @@ void main() {
     await tester.pumpAndSettle();
     expect(result?.name, 'Team');
     expect(result?.companyId, 'corp');
+  });
+
+  testWidgets('Vietnamese create fields stay separated and actions clear the keyboard on a narrow phone', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.viewInsets = const FakeViewPadding(bottom: 280);
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+    await tester.pumpConsumerWidget(
+      Theme(
+        data: getThemeData(
+          colorScheme: ColorScheme.fromSeed(seedColor: Colors.indigo),
+          locale: const Locale('vi'),
+        ),
+        child: const CreateSpaceDialog(),
+      ),
+      locale: const Locale('vi'),
+      overrides: [
+        companyWorkspacesProvider.overrideWith((_) async => [company]),
+      ],
+    );
+    final name = find.byType(TextField).first;
+    final scope = find.byType(DropdownButtonFormField<String>);
+    final description = find.byType(TextField).last;
+    expect(find.text('Không gian thuộc về'), findsOneWidget);
+    expect(tester.getRect(scope).top - tester.getRect(name).bottom, greaterThanOrEqualTo(16));
+    expect(tester.getRect(description).top - tester.getRect(scope).bottom, greaterThanOrEqualTo(16));
+    await tester.enterText(name, 'Dự án');
+    await tester.ensureVisible(description);
+    await tester.enterText(description, 'Ảnh khảo sát');
+    await tester.pumpAndSettle();
+    final create = find.widgetWithText(TextButton, 'Tạo');
+    expect(create.hitTestable(), findsOneWidget);
+    expect(tester.getRect(create).bottom, lessThanOrEqualTo(360));
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('manual invitations use the selected role without sending mail', (tester) async {

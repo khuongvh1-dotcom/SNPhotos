@@ -83,18 +83,17 @@ enum SettingSection {
     SettingSection.beta => const SyncStatusAndActions(),
   };
 
-  static Iterable<SettingSection> visible(WidgetRef ref) {
-    final isLoggedIn = ref.watch(authProvider).isAuthenticated;
-    final isPasskeyEnabled = ref.watch(Store.passkeys.enabled()).valueOrNull ?? false;
-    final business = isLoggedIn && ref.watch(businessAccountProvider).valueOrNull == true;
-    return values.where(
-      (section) => switch (section) {
-        SettingSection.company => business,
-        SettingSection.passkeys => isLoggedIn && isPasskeyEnabled,
-        _ => true,
-      },
-    );
+  bool isVisible(WidgetRef ref) {
+    final auth = ref.watch(authProvider);
+    return switch (this) {
+      SettingSection.advanced || SettingSection.networking => auth.isAuthenticated && auth.isAdmin,
+      SettingSection.company => auth.isAuthenticated && ref.watch(businessAccountProvider).valueOrNull == true,
+      SettingSection.passkeys => auth.isAuthenticated && ref.watch(Store.passkeys.enabled()).valueOrNull == true,
+      _ => true,
+    };
   }
+
+  static List<SettingSection> visible(WidgetRef ref) => values.where((section) => section.isVisible(ref)).toList();
 
   const SettingSection(this.icon);
 }
@@ -153,7 +152,9 @@ class _TabletLayout extends HookConsumerWidget {
   const _TabletLayout();
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final selectedSection = useState<SettingSection>(SettingSection.values.first);
+    final sections = SettingSection.visible(ref);
+    final selection = useState(sections.first);
+    final selectedSection = sections.contains(selection.value) ? selection.value : sections.first;
 
     return Row(
       mainAxisAlignment: MainAxisAlignment.start,
@@ -162,15 +163,15 @@ class _TabletLayout extends HookConsumerWidget {
           flex: 2,
           child: CustomScrollView(
             slivers: [
-              ...SettingSection.visible(ref).map(
+              ...sections.map(
                 (s) => SliverToBoxAdapter(
                   child: ListTile(
                     title: Text(s.title(context.t)),
                     leading: Icon(s.icon),
-                    selected: s.index == selectedSection.value.index,
+                    selected: s == selectedSection,
                     selectedColor: context.primaryColor,
                     selectedTileColor: context.themeData.highlightColor,
-                    onTap: () => selectedSection.value = s,
+                    onTap: () => selection.value = s,
                   ),
                 ),
               ),
@@ -185,20 +186,23 @@ class _TabletLayout extends HookConsumerWidget {
           ),
         ),
         const VerticalDivider(width: 1),
-        Expanded(flex: 4, child: selectedSection.value.widget),
+        Expanded(flex: 4, child: selectedSection.widget),
       ],
     );
   }
 }
 
 @RoutePage()
-class SettingsSubPage extends StatelessWidget {
+class SettingsSubPage extends ConsumerWidget {
   const SettingsSubPage(this.section, {super.key});
 
   final SettingSection section;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (!section.isVisible(ref)) {
+      return const SettingsPage();
+    }
     return Scaffold(
       appBar: AppBar(centerTitle: false, title: Text(section.title(context.t))),
       body: section.widget,

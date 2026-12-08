@@ -122,3 +122,11 @@ Kiểm tra ngày 06/12/2026 bằng SDK Dart trên Windows đã đọc được �
 Thông báo có bản iOS mới phải dựa trên bản SNPhotos đã phát hành cho người dùng production. Xử lý riêng cảnh báo app và máy chủ không tương thích đang hiện ở màn hình đăng nhập. Khi cập nhật từ upstream, rà lại nguồn báo phiên bản và link mở từ nút **Cập nhật**.
 
 Trước khi phát hành, kiểm thử với một bản production cũ hơn bản đã có trên App Store. Xác nhận nút **Cập nhật** mở đúng trang SNPhotos với Apple ID của hồ sơ production, và phiên bản đã mới nhất không hiện thông báo cập nhật. [Cách cập nhật ứng dụng qua App Store](https://support.apple.com/en-us/102629)
+
+## Cài đặt và thông tin tài khoản trên mobile
+
+Trong **Cài đặt**, hai mục **Nâng cao** và **Kết nối mạng** chỉ hiển thị cho quản trị viên máy chủ đã đăng nhập. Danh sách trên điện thoại, khung nội dung trên máy tính bảng và trang cài đặt con đều dùng cùng điều kiện hiển thị. Khi cập nhật mã Gallery, đối chiếu cả ba điểm này. [Trang cài đặt Flutter](../../mobile/lib/pages/common/settings.page.dart)
+
+Bảng tài khoản hiển thị phiên bản ứng dụng, số build và thông báo cập nhật khi có. Bảng ẩn địa chỉ, phiên bản hiện tại và phiên bản phát hành mới nhất của máy chủ cho mọi tài khoản. Thay đổi áp dụng khi cài bản ứng dụng mới. [Widget thông tin tài khoản](../../mobile/lib/widgets/common/app_bar_dialog/app_bar_server_info.dart)
+
+Kiểm chứng ngày 08/12/2026 bằng Flutter widget test cho tài khoản thường, quản trị viên, bố cục máy tính bảng và bảng tài khoản tiếng Việt. Chạy từ `mobile/` bằng `flutter test --no-pub test/gallery/settings_visibility_test.dart test/gallery/server_update_notification_test.dart test/widgets/settings/networking_settings_test.dart`.
