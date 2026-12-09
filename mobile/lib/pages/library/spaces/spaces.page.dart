@@ -5,7 +5,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/domain/models/settings_key.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/gallery/invitations/invitation_link.dart';
-import 'package:immich_mobile/gallery/spaces/create_space_dialog.dart';
+import 'package:immich_mobile/gallery/spaces/create_space_page.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
 import 'package:immich_mobile/pages/library/spaces/collection_sort.dart';
 import 'package:immich_mobile/presentation/widgets/spaces/space_edit_sheet.widget.dart';
@@ -38,11 +38,8 @@ class SpacesPage extends HookConsumerWidget {
       return () => queryController.removeListener(listener);
     }, [queryController]);
 
-    Future<void> createSpaceDialog() async {
-      final input = await showDialog<({String name, String? description, String? companyId})>(
-        context: context,
-        builder: (_) => const CreateSpaceDialog(),
-      );
+    Future<void> createSpace() async {
+      final input = await CreateSpacePage.open(context);
       if (input == null || !context.mounted) {
         return;
       }
@@ -156,7 +153,7 @@ class SpacesPage extends HookConsumerWidget {
           ),
           IconButton(
             key: const Key('spaces-create-button'),
-            onPressed: createSpaceDialog,
+            onPressed: createSpace,
             icon: const Icon(Icons.add_rounded),
             tooltip: context.t.spaces_create,
           ),
@@ -184,7 +181,7 @@ class SpacesPage extends HookConsumerWidget {
                   const SizedBox(height: 24),
                   ElevatedButton.icon(
                     key: const Key('spaces-empty-create-button'),
-                    onPressed: createSpaceDialog,
+                    onPressed: createSpace,
                     icon: const Icon(Icons.add),
                     label: Text(context.t.spaces_create),
                   ),

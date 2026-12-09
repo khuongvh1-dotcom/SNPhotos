@@ -32,6 +32,7 @@ enum StoreKey<T> {
   // The timeline's space icons switch (lib/gallery/space_badge_setting.dart).
   showSpaceBadges<bool>._(90010),
   spaceActivitySeenVisits<String>._(90011),
+  managedLoginServer<String>._(90012),
   manageLocalMediaAndroid<bool>._(137),
   // Read-only Mode settings
   readonlyModeEnabled<bool>._(138),

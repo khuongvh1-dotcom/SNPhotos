@@ -6,6 +6,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/domain/models/store.model.dart';
 import 'package:immich_mobile/entities/store.entity.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
+import 'package:immich_mobile/gallery/snphotos_login_config.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
 import 'package:immich_mobile/models/auth/auxilary_endpoint.model.dart';
 import 'package:immich_mobile/providers/infrastructure/settings.provider.dart';
@@ -16,12 +17,14 @@ import 'package:immich_mobile/widgets/settings/networking_settings/local_network
 import 'package:immich_ui/immich_ui.dart';
 
 class NetworkingSettings extends HookConsumerWidget {
-  const NetworkingSettings({super.key});
+  const NetworkingSettings({super.key, this.fixedServer = snphotosHasFixedServer});
+
+  final bool fixedServer;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final currentEndpoint = getServerUrl();
-    final featureEnabled = useState(ref.watch(appConfigProvider).network.autoEndpointSwitching);
+    final featureEnabled = useState(!fixedServer && ref.watch(appConfigProvider).network.autoEndpointSwitching);
     useValueChanged<bool, void>(featureEnabled.value, (_, _) {
       unawaited(ref.read(settingsProvider).write(.networkAutoEndpointSwitching, featureEnabled.value));
     });
@@ -164,17 +167,19 @@ class NetworkingSettings extends HookConsumerWidget {
           child: Divider(color: context.colorScheme.surfaceContainerHighest),
         ),
         SettingsSwitchListTile(
-          enabled: true,
+          enabled: !fixedServer,
           valueNotifier: featureEnabled,
           title: context.t.automatic_endpoint_switching_title,
           subtitle: context.t.automatic_endpoint_switching_subtitle,
         ),
-        const SizedBox(height: 8),
-        SettingGroupTitle(title: context.t.local_network, icon: Icons.home_outlined),
-        LocalNetworkPreference(enabled: featureEnabled.value),
-        const SizedBox(height: 16),
-        SettingGroupTitle(title: context.t.external_network, icon: Icons.dns_outlined),
-        ExternalNetworkPreference(enabled: featureEnabled.value),
+        if (!fixedServer) ...[
+          const SizedBox(height: 8),
+          SettingGroupTitle(title: context.t.local_network, icon: Icons.home_outlined),
+          LocalNetworkPreference(enabled: featureEnabled.value),
+          const SizedBox(height: 16),
+          SettingGroupTitle(title: context.t.external_network, icon: Icons.dns_outlined),
+          ExternalNetworkPreference(enabled: featureEnabled.value),
+        ],
       ],
     );
   }

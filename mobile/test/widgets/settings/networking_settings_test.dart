@@ -1,6 +1,6 @@
 import 'package:drift/drift.dart' as drift;
 import 'package:drift/native.dart';
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/data/db/main/database.dart';
@@ -8,15 +8,19 @@ import 'package:immich_mobile/domain/models/settings_key.dart';
 import 'package:immich_mobile/domain/models/store.model.dart';
 import 'package:immich_mobile/domain/services/store.service.dart';
 import 'package:immich_mobile/entities/store.entity.dart';
+import 'package:immich_mobile/gallery/snphotos_login_config.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
 import 'package:immich_mobile/infrastructure/repositories/settings.repository.dart';
 import 'package:immich_mobile/infrastructure/repositories/store.repository.dart';
 import 'package:immich_mobile/models/auth/auth_state.model.dart';
 import 'package:immich_mobile/providers/auth.provider.dart';
+import 'package:immich_mobile/repositories/auth.repository.dart';
 import 'package:immich_mobile/repositories/network.repository.dart';
 import 'package:immich_mobile/repositories/permission.repository.dart';
+import 'package:immich_mobile/services/api.service.dart';
 import 'package:immich_mobile/services/network.service.dart';
 import 'package:immich_mobile/widgets/settings/networking_settings/networking_settings.dart';
+import 'package:immich_ui/immich_ui.dart';
 import 'package:mocktail/mocktail.dart';
 
 import '../../test_utils.dart';
@@ -50,6 +54,7 @@ Future<void> pumpNetworkingSettings(
   WidgetTester tester, {
   required MockAuthNotifier authNotifier,
   required NetworkService networkService,
+  bool fixedServer = false,
 }) async {
   addTearDown(() async {
     await tester.pumpWidget(const SizedBox.shrink());
@@ -57,7 +62,7 @@ Future<void> pumpNetworkingSettings(
   });
 
   await tester.pumpConsumerWidget(
-    const NetworkingSettings(),
+    NetworkingSettings(fixedServer: fixedServer),
     overrides: [
       authProvider.overrideWith((ref) => authNotifier),
       networkServiceProvider.overrideWithValue(networkService),
@@ -96,6 +101,46 @@ void main() {
   tearDownAll(() async {
     await Store.clear();
     await db.close();
+  });
+
+  test('restoring a session respects the server policy after a legacy switch', () async {
+    const primary = '$snphotosServerUrl/api';
+    const auxiliary = 'https://lan.example/api';
+    await Store.put(StoreKey.accessToken, 'test-session');
+    await Store.put(StoreKey.serverUrl, primary);
+    await Store.put(StoreKey.serverEndpoint, auxiliary);
+    await Store.put(StoreKey.autoEndpointLocationDisclosureAccepted, true);
+    final settings = SettingsRepository.instance;
+    await settings.write(SettingsKey.networkLocalEndpoint, auxiliary);
+    await settings.write(SettingsKey.networkExternalEndpointList, ['https://external.example/api']);
+    expect(AuthRepository(db, settings).getEndpointSwitchingFeature(), !snphotosHasFixedServer);
+    const expectedEndpoint = snphotosHasFixedServer ? primary : auxiliary;
+    expect(await ApiService.restoreSessionEndpoint(), expectedEndpoint);
+    expect(Store.get(StoreKey.serverEndpoint), expectedEndpoint);
+    if (snphotosHasFixedServer) {
+      expect(ApiService.getServerUrls(), [primary]);
+    } else {
+      expect(ApiService.getServerUrls(), contains('https://external.example/api'));
+    }
+  });
+
+  test('only a build with a fixed server rejects sessions for another deployment', () async {
+    const previous = 'https://previous.example/gallery/v1';
+    await Store.put(StoreKey.accessToken, 'test-session');
+    await Store.put(StoreKey.managedLoginServer, 'https://previous.example');
+    await Store.put(StoreKey.serverUrl, previous);
+    await Store.put(StoreKey.serverEndpoint, previous);
+    expect(await ApiService.restoreSessionEndpoint(), snphotosHasFixedServer ? null : previous);
+    expect(Store.tryGet(StoreKey.serverEndpoint), snphotosHasFixedServer ? null : previous);
+  });
+
+  testWidgets('a fixed-server build keeps the switch off without asking for location', (tester) async {
+    await pumpNetworkingSettings(tester, authNotifier: authNotifier, networkService: networkService, fixedServer: true);
+    final toggle = tester.widget<SettingsSwitchListTile>(find.byType(SettingsSwitchListTile));
+    expect(toggle.enabled, isFalse);
+    expect(toggle.valueNotifier.value, isFalse);
+    verifyZeroInteractions(permissionRepository);
+    verifyZeroInteractions(networkRepository);
   });
 
   testWidgets('foreground location disclosure can be declined before requesting permission', (tester) async {

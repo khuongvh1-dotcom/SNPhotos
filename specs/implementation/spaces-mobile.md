@@ -2,13 +2,14 @@
 
 ## Yêu cầu và tích hợp
 
-Sửa lỗi tràn dưới của thẻ Space trên màn hình hẹp và lỗi khi đóng hộp thoại tạo Space mà chưa nhập gì.
+Tab Không gian hiển thị các thẻ ảnh trên điện thoại và mở trang tạo Không gian cho cá nhân hoặc tổ chức.
 
 - Trong [trang Spaces kế thừa từ Gallery](../../mobile/lib/pages/library/spaces/spaces.page.dart), hai thẻ cùng hàng dùng chiều cao của thẻ cao nhất. Ảnh bìa vẫn vuông và phần tên, hoạt động mới, số ảnh và thành viên quyết định chiều cao hàng. Bộ đếm và nút sắp xếp có thể xuống hàng.
 - Trong [nút sắp xếp dùng chung](../../mobile/lib/widgets/common/collection_sort_button.dart), nhãn nhận trực tiếp giới hạn chiều rộng của hàng chứa nó để có thể xuống dòng.
 - [Thẻ Space kế thừa từ Gallery](../../mobile/lib/widgets/spaces/space_card.dart) hiển thị số ảnh mới khi API bỏ qua tên người đóng góp.
-- Từ nút **+** của tab **Không gian**, hộp thoại dành lề ngang 20 dp trên điện thoại và giới hạn chiều rộng ở 440 dp. Ô tên, nơi sở hữu và mô tả cách nhau 16 dp. Khi chọn tổ chức, ghi chú quyền xem và chia sẻ nằm ngay dưới ô chọn. Nội dung cuộn phía trên hàng nút **Hủy** và **Tạo** khi bàn phím mở. [CreateSpaceDialog của SNPhotos](../../mobile/lib/gallery/spaces/create_space_dialog.dart)
-- Nút **Tạo** yêu cầu tên có ký tự ngoài khoảng trắng và nơi sở hữu hợp lệ. **Hủy**, nút quay lại hoặc chạm ngoài hộp thoại đóng form mà không gọi API. Form hợp lệ gọi API tạo Space hiện có và tải lại danh sách.
+- Nút **+** và nút tạo khi danh sách trống mở cùng một trang toàn màn hình trượt từ phải sang. Trang dùng thanh điều hướng, kiểu ô nhập, màu và ô tìm kiếm hiện có của app. Nút **Tạo** nằm ở góc trên để vẫn dùng được khi bàn phím mở. [Trang tạo Không gian của SNPhotos](../../mobile/lib/gallery/spaces/create_space_page.dart)
+- Bên dưới tên và mô tả là phần **Không gian thuộc về**. Mặc định là cá nhân. Người dùng có thể tìm tổ chức đang hoạt động theo tên, có hoặc không có dấu, rồi chọn. Trang đánh dấu tổ chức đã chọn và hiển thị ghi chú về quyền của chủ tổ chức.
+- Nút **Tạo** yêu cầu tên có ký tự ngoài khoảng trắng và nơi sở hữu hợp lệ. Quay lại sẽ hủy. Khi xác nhận, app gửi tên, mô tả và ID tổ chức đã chọn qua API hiện có rồi tải lại danh sách. Người dùng vẫn tạo được Không gian cá nhân khi danh sách tổ chức đang tải hoặc có lỗi.
 
 ## Sử dụng và kiểm thử
 
@@ -18,6 +19,6 @@ Từ thư mục `mobile/`, chạy `flutter test test/presentation/pages/spaces_p
 
 Đã tái hiện lỗi tràn ở chiều rộng 320 px với cỡ chữ 130%. Sau khi sửa, cả 21 Flutter test đạt, gồm hàng hai thẻ, hàng cuối có một thẻ, hủy hộp thoại trống, tên toàn khoảng trắng và gửi tên hợp lệ qua API giả lập. Chưa kiểm thử trên thiết bị thật hoặc với máy chủ thật.
 
-Khi cập nhật upstream, kiểm tra lại chiều cao hàng khi thẻ có tên hai dòng và hoạt động mới. Giữ vòng đời của trạng thái form trong hộp thoại và xác minh việc hủy vẫn không gọi API.
+Khi cập nhật upstream, kiểm tra lại chiều cao hàng khi thẻ có tên hai dòng, cả hai nút mở trang tạo và thao tác quay lại trên iOS.
 
-Ngày 08/12/2026, widget test tiếng Việt đã kiểm tra khoảng cách giữa cả ba trường trên màn hình 320 × 640 dp, cỡ chữ 130%, với bàn phím chiếm 280 dp. Test cuộn đến ô mô tả và xác nhận nút **Tạo** vẫn bấm được phía trên bàn phím. Để chạy lại từ `mobile/`, dùng `flutter test --no-pub test/gallery/company_space_controls_test.dart test/presentation/pages/spaces_page_test.dart`.
+Ngày 09/12/2026, Flutter widget test đã kiểm tra hướng trượt, thứ tự các trường và nút **Tạo** trên màn hình tiếng Việt 320 × 640 dp, cỡ chữ 130%, với bàn phím chiếm 280 dp. Ca tìm tổ chức dùng hơn 40 mục, tìm “Sông Ngọc” bằng “SONG NGOC” và kiểm tra ID gửi đi. Chạy lại từ `mobile/` bằng `flutter test --no-pub test/gallery/company_space_controls_test.dart test/presentation/pages/spaces_page_test.dart`.

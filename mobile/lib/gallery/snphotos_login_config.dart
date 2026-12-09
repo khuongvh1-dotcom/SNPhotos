@@ -3,6 +3,8 @@ const snphotosServerUrl = String.fromEnvironment(
   defaultValue: 'https://staging.snphotos.songngocict.com',
 );
 
+const snphotosHasFixedServer = snphotosServerUrl != '';
+
 const snphotosAuthOrigin = String.fromEnvironment(
   'SNPHOTOS_AUTH_ORIGIN',
   defaultValue: 'https://auth-staging.songngocict.com',

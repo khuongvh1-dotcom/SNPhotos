@@ -12,6 +12,7 @@ import 'package:immich_mobile/domain/models/settings_key.dart';
 import 'package:immich_mobile/domain/services/store.service.dart';
 import 'package:immich_mobile/entities/store.entity.dart';
 import 'package:immich_mobile/gallery/company_providers.dart';
+import 'package:immich_mobile/gallery/spaces/create_space_page.dart';
 import 'package:immich_mobile/generated/codegen_loader.g.dart';
 import 'package:immich_mobile/infrastructure/repositories/settings.repository.dart';
 import 'package:immich_mobile/infrastructure/repositories/store.repository.dart';
@@ -250,7 +251,7 @@ void main() {
     expect(find.text('3 new photos'), findsOneWidget);
   });
 
-  testWidgets('creating a Space validates the name and dismissing a blank dialog makes no request', (tester) async {
+  testWidgets('creating a Space slides in, validates the name and allows backing out', (tester) async {
     final repository = _MockSharedSpaceApiRepository();
     final created = _space(id: 's2', name: 'Travel');
     when(() => repository.create('Travel')).thenAnswer((_) async => created);
@@ -264,16 +265,20 @@ void main() {
     );
 
     final open = find.byKey(const Key('spaces-create-button'));
-    final dialog = find.byType(AlertDialog);
+    final page = find.byType(CreateSpacePage);
     final create = find.widgetWithText(TextButton, 'Create');
-    final name = find.descendant(of: dialog, matching: find.byType(TextField)).first;
+    final name = find.descendant(of: page, matching: find.byType(TextField)).first;
 
     await tester.tap(open);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 80));
+    expect(tester.getTopLeft(page).dx, greaterThan(0));
     await tester.pumpAndSettle();
+    expect(tester.getTopLeft(page).dx, 0);
     expect(tester.widget<TextButton>(create).onPressed, isNull);
-    await tester.tap(find.widgetWithText(TextButton, 'Cancel'));
+    await tester.pageBack();
     await tester.pumpAndSettle();
-    expect(dialog, findsNothing);
+    expect(page, findsNothing);
     expect(tester.takeException(), isNull);
     verifyZeroInteractions(repository);
 
@@ -287,7 +292,7 @@ void main() {
     await tester.tap(create);
     await tester.pumpAndSettle();
     verify(() => repository.create('Travel')).called(1);
-    expect(dialog, findsNothing);
+    expect(page, findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -315,21 +320,21 @@ void main() {
         await tester.tap(find.byKey(Key(pending ? 'spaces-create-button' : 'spaces-empty-create-button')));
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 350));
-        final dialog = find.byType(AlertDialog);
-        expect(dialog, findsOneWidget);
+        final page = find.byType(CreateSpacePage);
+        expect(page, findsOneWidget);
         expect(find.text('Personal'), findsOneWidget);
         if (!pending) {
           expect(find.text('Retry'), findsOneWidget);
         }
-        final name = find.descendant(of: dialog, matching: find.byType(TextField)).first;
+        final name = find.descendant(of: page, matching: find.byType(TextField)).first;
         await tester.enterText(name, 'Personal photos');
         await tester.pump();
-        final create = find.descendant(of: dialog, matching: find.widgetWithText(TextButton, 'Create'));
+        final create = find.descendant(of: page, matching: find.widgetWithText(TextButton, 'Create'));
         expect(tester.widget<TextButton>(create).onPressed, isNotNull);
         await tester.tap(create);
         await tester.pumpAndSettle();
         verify(() => repository.create('Personal photos')).called(1);
-        expect(dialog, findsNothing);
+        expect(page, findsNothing);
         if (pending) {
           directory.complete([]);
         }

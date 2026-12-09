@@ -4,7 +4,7 @@ import 'package:immich_mobile/gallery/company_allocation_dialog.dart';
 import 'package:immich_mobile/gallery/company_invitation_dialog.dart';
 import 'package:immich_mobile/gallery/company_providers.dart';
 import 'package:immich_mobile/gallery/company_settings.dart';
-import 'package:immich_mobile/gallery/spaces/create_space_dialog.dart';
+import 'package:immich_mobile/gallery/spaces/create_space_page.dart';
 import 'package:immich_mobile/gallery/spaces/space_email_invitation_dialog.dart';
 import 'package:immich_mobile/providers/api.provider.dart';
 import 'package:immich_mobile/services/api.service.dart';
@@ -33,33 +33,52 @@ void main() {
     TestUtils.init();
   });
 
-  testWidgets('a staff member can explicitly choose a business Space', (tester) async {
-    ({String name, String? companyId, String? description})? result;
+  testWidgets('a staff member can search active organizations and submit the selected ID', (tester) async {
+    CreateSpaceInput? result;
+    CompanyWorkspaceDto workspace(String id, String name, {bool active = true}) =>
+        CompanyWorkspaceDto.fromJson({...company.toJson(), 'id': id, 'name': name, 'active': active})!;
     await tester.pumpConsumerWidget(
       Builder(
         builder: (context) => TextButton(
           onPressed: () async {
-            result = await showDialog(context: context, builder: (_) => const CreateSpaceDialog());
+            result = await CreateSpacePage.open(context);
           },
           child: const Text('Open'),
         ),
       ),
       overrides: [
-        companyWorkspacesProvider.overrideWith((_) async => [company]),
+        companyWorkspacesProvider.overrideWith(
+          (_) async => [
+            company,
+            for (var i = 0; i < 40; i++) workspace('branch-$i', 'Branch $i'),
+            workspace('target', 'Sông Ngọc'),
+            workspace('closed', 'Sông Ngọc cũ', active: false),
+          ],
+        ),
       ],
     );
     await tester.tap(find.text('Open'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).first, 'Team');
-    await tester.tap(find.text('Personal'));
+    await tester.enterText(find.byType(TextField).at(1), 'Team photos');
+    final search = find.byType(TextField).at(2);
+    await tester.ensureVisible(search);
+    await tester.enterText(search, 'missing');
+    await tester.pump();
+    expect(find.text('No results'), findsOneWidget);
+    await tester.enterText(search, ' SONG NGOC ');
     await tester.pumpAndSettle();
-    await tester.tap(find.textContaining('Studio').last);
+    expect(find.text('Studio'), findsNothing);
+    expect(find.text('Sông Ngọc cũ'), findsNothing);
+    await tester.ensureVisible(find.text('Sông Ngọc'));
+    await tester.tap(find.text('Sông Ngọc'));
     await tester.pumpAndSettle();
     expect(find.text('The organization owner can view and share photos in this space.'), findsOneWidget);
     await tester.tap(find.widgetWithText(TextButton, 'Create'));
     await tester.pumpAndSettle();
     expect(result?.name, 'Team');
-    expect(result?.companyId, 'corp');
+    expect(result?.companyId, 'target');
+    expect(result?.description, 'Team photos');
   });
 
   testWidgets('Vietnamese create fields stay separated and actions clear the keyboard on a narrow phone', (
@@ -78,7 +97,7 @@ void main() {
           colorScheme: ColorScheme.fromSeed(seedColor: Colors.indigo),
           locale: const Locale('vi'),
         ),
-        child: const CreateSpaceDialog(),
+        child: const CreateSpacePage(),
       ),
       locale: const Locale('vi'),
       overrides: [
@@ -86,11 +105,10 @@ void main() {
       ],
     );
     final name = find.byType(TextField).first;
-    final scope = find.byType(DropdownButtonFormField<String>);
-    final description = find.byType(TextField).last;
-    expect(find.text('Không gian thuộc về'), findsOneWidget);
-    expect(tester.getRect(scope).top - tester.getRect(name).bottom, greaterThanOrEqualTo(16));
-    expect(tester.getRect(description).top - tester.getRect(scope).bottom, greaterThanOrEqualTo(16));
+    final scope = find.text('Không gian thuộc về');
+    final description = find.byType(TextField).at(1);
+    expect(tester.getRect(description).top - tester.getRect(name).bottom, greaterThanOrEqualTo(16));
+    expect(tester.getRect(scope).top - tester.getRect(description).bottom, greaterThanOrEqualTo(16));
     await tester.enterText(name, 'Dự án');
     await tester.ensureVisible(description);
     await tester.enterText(description, 'Ảnh khảo sát');

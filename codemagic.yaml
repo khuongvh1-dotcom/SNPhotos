@@ -15,7 +15,6 @@ workflows:
         SNPHOTOS_APP_GROUP: group.staging.com.songngocict.snphotos
         SNPHOTOS_APPLE_TEAM_ID: R8L4PY2MZ5
         SNPHOTOS_IOS_VERSION: '5.11.1'
-        SNPHOTOS_SERVER_URL: https://staging.snphotos.songngocict.com
         SNPHOTOS_AUTH_ORIGIN: https://auth-staging.songngocict.com
         MISE_ENABLE_TOOLS: 'node,pnpm,java,npm:@openapitools/openapi-generator-cli'
     scripts:
@@ -101,7 +100,7 @@ workflows:
           flutter build ipa --release --no-pub --target lib/main.dart \
             --build-name="$SNPHOTOS_IOS_VERSION" \
             --build-number="$BUILD_NUMBER" \
-            --dart-define="SNPHOTOS_SERVER_URL=$SNPHOTOS_SERVER_URL" \
+            ${SNPHOTOS_SERVER_URL:+"--dart-define=SNPHOTOS_SERVER_URL=$SNPHOTOS_SERVER_URL"} \
             --dart-define="SNPHOTOS_AUTH_ORIGIN=$SNPHOTOS_AUTH_ORIGIN" \
             --export-options-plist="$HOME/export_options.plist"
       - name: Verify app and extensions in the signed IPA

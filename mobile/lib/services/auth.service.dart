@@ -15,6 +15,7 @@ import 'package:immich_mobile/repositories/auth.repository.dart';
 import 'package:immich_mobile/repositories/auth_api.repository.dart';
 import 'package:immich_mobile/services/api.service.dart';
 import 'package:immich_mobile/services/network.service.dart';
+import 'package:immich_mobile/utils/url_helper.dart';
 import 'package:logging/logging.dart';
 import 'package:openapi/api.dart';
 
@@ -56,6 +57,7 @@ class AuthService {
     final validUrl = await _apiService.resolveAndSetEndpoint(url);
     await _apiService.setDeviceInfoHeader();
     await Store.put(StoreKey.serverUrl, validUrl);
+    await Store.put(StoreKey.managedLoginServer, punycodeEncodeUrl(normalizeServerUrl(url)));
 
     return validUrl;
   }

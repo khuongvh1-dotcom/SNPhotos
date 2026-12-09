@@ -7,6 +7,7 @@ import 'package:http/http.dart' as http;
 import 'package:immich_mobile/domain/models/store.model.dart';
 import 'package:immich_mobile/entities/store.entity.dart';
 import 'package:immich_mobile/gallery/gallery_app_header.dart';
+import 'package:immich_mobile/gallery/snphotos_login_config.dart';
 import 'package:immich_mobile/infrastructure/repositories/network.repository.dart';
 import 'package:immich_mobile/infrastructure/repositories/settings.repository.dart';
 import 'package:immich_mobile/utils/debug_print.dart';
@@ -182,11 +183,40 @@ class ApiService {
     }
   }
 
+  static Future<String?> restoreSessionEndpoint() async {
+    if (!snphotosHasFixedServer) {
+      return Store.tryGet(StoreKey.serverEndpoint);
+    }
+    if (Store.tryGet(StoreKey.accessToken) == null) {
+      return null;
+    }
+    // Login stores the discovered primary API here. Switching only overwrote serverEndpoint.
+    final primary = Store.tryGet(StoreKey.serverUrl);
+    final configured = punycodeEncodeUrl(normalizeServerUrl(snphotosServerUrl));
+    final loginServer = Store.tryGet(StoreKey.managedLoginServer);
+    // Older builds only saved the resolved URL. The staging server uses the standard /api path.
+    final sameServer = loginServer == null
+        ? (primary == configured || primary == '$configured/api')
+        : loginServer == configured;
+    if (primary == null || primary.isEmpty || !sameServer) {
+      if (Store.tryGet(StoreKey.serverEndpoint) != null) {
+        // A different deployment needs its own login. Splash handles a missing endpoint.
+        await Store.delete(StoreKey.serverEndpoint);
+      }
+      return null;
+    }
+    await Store.put(StoreKey.serverEndpoint, primary);
+    return primary;
+  }
+
   static List<String> getServerUrls() {
     final urls = <String>[];
     final serverEndpoint = Store.tryGet(StoreKey.serverEndpoint);
     if (serverEndpoint != null && serverEndpoint.isNotEmpty) {
       urls.add(serverEndpoint);
+    }
+    if (snphotosHasFixedServer) {
+      return urls;
     }
     final network = SettingsRepository.instance.appConfig.network;
     final localEndpoint = network.localEndpoint;

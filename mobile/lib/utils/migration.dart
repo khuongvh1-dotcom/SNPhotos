@@ -20,6 +20,7 @@ import 'package:immich_mobile/domain/models/timeline.model.dart';
 import 'package:immich_mobile/domain/services/feature_message.service.dart';
 import 'package:immich_mobile/entities/store.entity.dart';
 import 'package:immich_mobile/extensions/platform_extensions.dart';
+import 'package:immich_mobile/gallery/snphotos_login_config.dart';
 import 'package:immich_mobile/gallery/utils/retired_store_keys.dart';
 import 'package:immich_mobile/infrastructure/repositories/network.repository.dart';
 import 'package:immich_mobile/infrastructure/repositories/settings.repository.dart';
@@ -150,11 +151,11 @@ Future<void> _migrateTo25() async {
     urls.add(serverEndpoint);
   }
   final localEndpoint = Store.tryGet(StoreKey.legacyLocalEndpoint);
-  if (localEndpoint != null && localEndpoint.isNotEmpty) {
+  if (!snphotosHasFixedServer && localEndpoint != null && localEndpoint.isNotEmpty) {
     urls.add(localEndpoint);
   }
   final externalJson = Store.tryGet(StoreKey.legacyExternalEndpointList);
-  if (externalJson != null) {
+  if (!snphotosHasFixedServer && externalJson != null) {
     final List<dynamic> list = jsonDecode(externalJson);
     for (final entry in list) {
       final url = AuxilaryEndpoint.fromJson(entry).url;

@@ -61,6 +61,8 @@ void main() {
       final result = await sut.validateServerUrl(testUrl);
 
       expect(result, resolvedUrl);
+      expect(Store.get(StoreKey.managedLoginServer), testUrl);
+      expect(Store.get(StoreKey.serverUrl), resolvedUrl);
 
       verify(() => apiService.resolveAndSetEndpoint(testUrl)).called(1);
       verify(() => apiService.setDeviceInfoHeader()).called(1);
