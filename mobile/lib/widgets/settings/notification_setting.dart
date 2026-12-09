@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
+import 'package:immich_mobile/gallery/invitations/ios_push.dart';
 import 'package:immich_mobile/generated/translations.g.dart';
 import 'package:immich_mobile/providers/permission.provider.dart';
 import 'package:immich_ui/immich_ui.dart';
@@ -38,7 +40,8 @@ class NotificationSetting extends HookConsumerWidget {
       );
     }
 
-    final notificationSettings = [
+    final notificationSettings = <Widget>[
+      if (Platform.isIOS) const IosPushPreferences(),
       if (!hasPermission)
         SettingsButtonListTile(
           icon: Icons.notifications_outlined,

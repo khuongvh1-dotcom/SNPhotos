@@ -101,5 +101,6 @@ class InvitationLink {
 // Invitation codes stay in memory while the normal splash, sign-in, and password-change flow runs.
 final pendingInvitationProvider = StateProvider<Uri?>((_) => null);
 
+const manualInvitationRouteName = 'ManualInvitationRoute';
 const receiveInvitationRouteName = 'ReceiveInvitationRoute';
 PageRouteInfo invitationRoute([Uri? uri]) => NamedRoute<Uri?>(receiveInvitationRouteName, args: uri);

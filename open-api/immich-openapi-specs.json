@@ -11206,6 +11206,200 @@
         "x-immich-state": "Beta"
       }
     },
+    "/invitation-inbox": {
+      "get": {
+        "operationId": "getMyInboxInvitations",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/InboxInvitationDto"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "tags": [
+          "Users"
+        ],
+        "x-immich-permission": "user.read"
+      }
+    },
+    "/invitation-inbox/organizations/{id}/accept": {
+      "post": {
+        "operationId": "acceptInboxOrganizationInvitation",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "tags": [
+          "Users"
+        ],
+        "x-immich-permission": "album.share"
+      }
+    },
+    "/invitation-inbox/spaces/{id}/accept": {
+      "post": {
+        "operationId": "acceptInboxSpaceInvitation",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InboxSpaceAcceptDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "tags": [
+          "Users"
+        ],
+        "x-immich-permission": "sharedSpace.read"
+      }
+    },
+    "/ios-push": {
+      "get": {
+        "operationId": "getIosPushSettings",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IosPushSettingsDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "tags": [
+          "Users"
+        ],
+        "x-immich-permission": "user.read"
+      },
+      "put": {
+        "operationId": "updateIosPushSettings",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateIosPushDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IosPushSettingsDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "cookie": []
+          },
+          {
+            "api_key": []
+          }
+        ],
+        "tags": [
+          "Users"
+        ],
+        "x-immich-permission": "user.read"
+      }
+    },
     "/jobs": {
       "get": {
         "deprecated": true,
@@ -38738,6 +38932,57 @@
         ],
         "type": "string"
       },
+      "InboxInvitationDto": {
+        "properties": {
+          "expiresAt": {
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d(?:\\.\\d+)?)?(?:Z))$",
+            "type": "string"
+          },
+          "invitationId": {
+            "type": "string"
+          },
+          "inviterName": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "space",
+              "organization"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "targetId": {
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "expiresAt",
+          "invitationId",
+          "inviterName",
+          "kind",
+          "name",
+          "targetId"
+        ],
+        "type": "object"
+      },
+      "InboxSpaceAcceptDto": {
+        "properties": {
+          "invitationId": {
+            "pattern": "^[0-9a-f]{64}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "invitationId"
+        ],
+        "type": "object"
+      },
       "IntegrityReport": {
         "description": "Integrity report type",
         "enum": [
@@ -38806,6 +39051,25 @@
           "checksum_mismatch",
           "missing_file",
           "untracked_file"
+        ],
+        "type": "object"
+      },
+      "IosPushSettingsDto": {
+        "properties": {
+          "available": {
+            "type": "boolean"
+          },
+          "invitations": {
+            "type": "boolean"
+          },
+          "photos": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "available",
+          "invitations",
+          "photos"
         ],
         "type": "object"
       },
@@ -53284,6 +53548,25 @@
           },
           "visibility": {
             "$ref": "#/components/schemas/AssetVisibility"
+          }
+        },
+        "type": "object"
+      },
+      "UpdateIosPushDto": {
+        "properties": {
+          "invitations": {
+            "type": "boolean"
+          },
+          "language": {
+            "maxLength": 35,
+            "type": "string"
+          },
+          "photos": {
+            "type": "boolean"
+          },
+          "token": {
+            "pattern": "^(?:[a-f0-9]{2}){16,256}$",
+            "type": "string"
           }
         },
         "type": "object"

@@ -149,7 +149,7 @@ class SpacesPage extends HookConsumerWidget {
             key: const Key('spaces-open-invitation'),
             onPressed: () => context.router.root.push(invitationRoute()),
             icon: const Icon(Icons.mark_email_unread_outlined),
-            tooltip: context.t.snphotos_open_invitation,
+            tooltip: context.t.snphotos_invitation_inbox,
           ),
           IconButton(
             key: const Key('spaces-create-button'),

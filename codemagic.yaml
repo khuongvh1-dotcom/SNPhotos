@@ -113,6 +113,8 @@ workflows:
           unzip -q "${ipa[0]}" -d "$unpacked"
           app=("$unpacked"/Payload/*.app)
           test "${#app[@]}" -eq 1
+          codesign -d --entitlements :- "${app[0]}" > "$unpacked/runner-entitlements.plist" 2>/dev/null
+          test "$(/usr/libexec/PlistBuddy -c 'Print :aps-environment' "$unpacked/runner-entitlements.plist")" = production
           for bundle in "${app[0]}" "${app[0]}"/PlugIns/ShareExtension.appex "${app[0]}"/PlugIns/WidgetExtension.appex; do
             version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$bundle/Info.plist")
             build=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$bundle/Info.plist")

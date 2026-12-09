@@ -1,0 +1,1317 @@
+diff --git a/server/src/gallery/controllers/invitation-inbox.controller.ts b/server/src/gallery/controllers/invitation-inbox.controller.ts
+new file mode 100644
+--- /dev/null
++++ b/server/src/gallery/controllers/invitation-inbox.controller.ts
+@@ -0,0 +1,43 @@
++import { Body, Controller, Get, Header, HttpCode, HttpStatus, Param, Post } from '@nestjs/common';
++import { ApiTags } from '@nestjs/swagger';
++import type { AuthDto } from 'src/dtos/auth.dto.js';
++import { ApiTag, Permission } from 'src/enum.js';
++import { InboxInvitationDto, InboxSpaceAcceptDto } from 'src/gallery/dtos/invitation-inbox.dto.js';
++import { CompanyService } from 'src/gallery/services/company.service.js';
++import { Auth, Authenticated } from 'src/middleware/auth.guard.js';
++import { SharedSpaceService } from 'src/services/shared-space.service.js';
++import { UUIDParamDto } from 'src/validation.js';
++
++@ApiTags(ApiTag.Users)
++@Controller('invitation-inbox')
++export class InvitationInboxController {
++  constructor(
++    private spaces: SharedSpaceService,
++    private companies: CompanyService,
++  ) {}
++
++  @Get()
++  @Header('Cache-Control', 'private, no-store')
++  @Authenticated({ permission: Permission.UserRead })
++  getMyInboxInvitations(@Auth() auth: AuthDto): Promise<InboxInvitationDto[]> {
++    return this.spaces.getInboxInvitations(auth.user.id);
++  }
++
++  @Post('spaces/:id/accept')
++  @Authenticated({ permission: Permission.SharedSpaceRead })
++  @HttpCode(HttpStatus.NO_CONTENT)
++  acceptInboxSpaceInvitation(
++    @Auth() auth: AuthDto,
++    @Param() { id }: UUIDParamDto,
++    @Body() dto: InboxSpaceAcceptDto,
++  ): Promise<void> {
++    return this.spaces.acceptMemberEmail(auth, id, { revision: dto.invitationId });
++  }
++
++  @Post('organizations/:id/accept')
++  @Authenticated({ permission: Permission.AlbumShare })
++  @HttpCode(HttpStatus.NO_CONTENT)
++  acceptInboxOrganizationInvitation(@Auth() auth: AuthDto, @Param() { id }: UUIDParamDto): Promise<void> {
++    return this.companies.join(auth.user.id, { invitationId: id });
++  }
++}
+diff --git a/server/src/gallery/controllers/ios-push.controller.ts b/server/src/gallery/controllers/ios-push.controller.ts
+new file mode 100644
+--- /dev/null
++++ b/server/src/gallery/controllers/ios-push.controller.ts
+@@ -0,0 +1,26 @@
++import { Body, Controller, Get, Header, Put } from '@nestjs/common';
++import { ApiTags } from '@nestjs/swagger';
++import type { AuthDto } from 'src/dtos/auth.dto.js';
++import { ApiTag, Permission } from 'src/enum.js';
++import { IosPushSettingsDto, UpdateIosPushDto } from 'src/gallery/dtos/ios-push.dto.js';
++import { IosPushService } from 'src/gallery/services/ios-push.service.js';
++import { Auth, Authenticated } from 'src/middleware/auth.guard.js';
++
++@ApiTags(ApiTag.Users)
++@Controller('ios-push')
++export class IosPushController {
++  constructor(private service: IosPushService) {}
++
++  @Get()
++  @Authenticated({ permission: Permission.UserRead })
++  @Header('Cache-Control', 'private, no-store')
++  getIosPushSettings(@Auth() auth: AuthDto): Promise<IosPushSettingsDto> {
++    return this.service.settings(auth);
++  }
++
++  @Put()
++  @Authenticated({ permission: Permission.UserRead })
++  updateIosPushSettings(@Auth() auth: AuthDto, @Body() dto: UpdateIosPushDto): Promise<IosPushSettingsDto> {
++    return this.service.update(auth, dto);
++  }
++}
+diff --git a/server/src/gallery/dtos/invitation-inbox.dto.ts b/server/src/gallery/dtos/invitation-inbox.dto.ts
+new file mode 100644
+--- /dev/null
++++ b/server/src/gallery/dtos/invitation-inbox.dto.ts
+@@ -0,0 +1,19 @@
++import { createZodDto } from 'nestjs-zod';
++import z from 'zod';
++
++export class InboxInvitationDto extends createZodDto(
++  z
++    .object({
++      kind: z.enum(['space', 'organization']),
++      targetId: z.uuid(),
++      invitationId: z.string(),
++      name: z.string(),
++      inviterName: z.string(),
++      expiresAt: z.iso.datetime(),
++    })
++    .meta({ id: 'InboxInvitationDto' }),
++) {}
++
++export class InboxSpaceAcceptDto extends createZodDto(
++  z.object({ invitationId: z.string().regex(/^[0-9a-f]{64}$/) }).meta({ id: 'InboxSpaceAcceptDto' }),
++) {}
+diff --git a/server/src/gallery/dtos/ios-push.dto.ts b/server/src/gallery/dtos/ios-push.dto.ts
+new file mode 100644
+--- /dev/null
++++ b/server/src/gallery/dtos/ios-push.dto.ts
+@@ -0,0 +1,26 @@
++import { createZodDto } from 'nestjs-zod';
++import z from 'zod';
++
++export class IosPushSettingsDto extends createZodDto(
++  z
++    .object({
++      available: z.boolean(),
++      invitations: z.boolean(),
++      photos: z.boolean(),
++    })
++    .meta({ id: 'IosPushSettingsDto' }),
++) {}
++
++export class UpdateIosPushDto extends createZodDto(
++  z
++    .object({
++      token: z
++        .string()
++        .regex(/^(?:[a-f0-9]{2}){16,256}$/)
++        .optional(),
++      language: z.string().max(35).optional(),
++      invitations: z.boolean().optional(),
++      photos: z.boolean().optional(),
++    })
++    .meta({ id: 'UpdateIosPushDto' }),
++) {}
+diff --git a/server/src/gallery/utils/invitation-inbox.ts b/server/src/gallery/utils/invitation-inbox.ts
+new file mode 100644
+--- /dev/null
++++ b/server/src/gallery/utils/invitation-inbox.ts
+@@ -0,0 +1,112 @@
++import { ForbiddenException } from '@nestjs/common';
++import { sql, type Kysely, type Transaction } from 'kysely';
++import { UserStatus } from 'src/enum.js';
++import type { InboxInvitationDto } from 'src/gallery/dtos/invitation-inbox.dto.js';
++import { allowedNamedInvitationRoles } from 'src/gallery/utils/space-admission.js';
++import type { DB } from 'src/schema/index.js';
++
++// A reissue changes this identifier. The inbox never returns the stored digest or email link token.
++export const inboxSpaceRevision = (column: 'digest' | 'i.digest') =>
++  sql<string>`encode(sha256(convert_to(${sql.ref(column)}, 'UTF8')), 'hex')`;
++
++export async function rememberInboxEmail(tx: Kysely<DB>, userId: string, email: string) {
++  const address = email.trim().toLowerCase();
++  await tx
++    .insertInto('invitation_inbox_identity')
++    .values({ userId, email: address })
++    .onConflict((oc) => oc.column('userId').doUpdateSet({ email: address }))
++    .execute();
++}
++
++export async function verifiedInboxEmail(tx: Transaction<DB>, userId: string) {
++  const identity = await tx
++    .selectFrom('invitation_inbox_identity as i')
++    .innerJoin('user as u', 'u.id', 'i.userId')
++    .select('i.email')
++    .where('u.id', '=', userId)
++    .where('u.status', '=', UserStatus.Active)
++    .where('u.deletedAt', 'is', null)
++    .where('i.email', '=', sql<string>`lower(trim(u.email))`)
++    .forShare()
++    .executeTakeFirst();
++  if (!identity) throw new ForbiddenException('Verify your inbox email address');
++  return identity.email;
++}
++
++export async function listInboxInvitations(tx: Transaction<DB>, userId: string, emailInvitationsEnabled: boolean) {
++  const actor = await verifiedInboxEmail(tx, userId);
++  const spaces = await tx
++    .selectFrom('space_email_invitation as i')
++    .innerJoin('shared_space as s', 's.id', 'i.spaceId')
++    .innerJoin('user as u', 'u.id', 'i.inviterId')
++    .innerJoin('shared_space_member as sender', (j) =>
++      j.onRef('sender.spaceId', '=', 's.id').onRef('sender.userId', '=', 'i.inviterId'),
++    )
++    .leftJoin('company_workspace as c', 'c.id', 's.companyId')
++    .leftJoin('account_plan as p', 'p.ownerId', 'c.proprietorId')
++    .select([
++      'sender.role as senderRole',
++      'i.role',
++      'i.inviterId',
++      'c.proprietorId',
++      sql<boolean>`i.digest LIKE 'assigned:%'`.as('assigned'),
++      's.id as targetId',
++      's.name',
++      'u.name as inviterName',
++      'i.expiresAt',
++      inboxSpaceRevision('i.digest').as('invitationId'),
++    ])
++    .where('i.email', '=', actor)
++    .where('i.accepted', '=', false)
++    .where('i.expiresAt', '>', new Date())
++    .where((eb) => eb.or([eb('s.companyId', 'is', null), eb('p.kind', '=', 'company')]))
++    .$if(!emailInvitationsEnabled, (qb) => qb.where('i.digest', 'like', '%manual:%'))
++    .where(({ not, exists, selectFrom }) =>
++      not(
++        exists(
++          selectFrom('shared_space_member as m')
++            .select('m.userId')
++            .whereRef('m.spaceId', '=', 's.id')
++            .where('m.userId', '=', userId),
++        ),
++      ),
++    )
++    .execute();
++  const organizations = await tx
++    .selectFrom('company_invitation as i')
++    .innerJoin('company_workspace as c', 'c.id', 'i.companyId')
++    .innerJoin('account_plan as p', 'p.ownerId', 'c.proprietorId')
++    .innerJoin('user as u', 'u.id', 'c.proprietorId')
++    .select(['c.id as targetId', 'c.name', 'u.name as inviterName', 'i.expiresAt', 'i.id as invitationId'])
++    .where('i.email', '=', actor)
++    .where('p.kind', '=', 'company')
++    .where('i.acceptedAt', 'is', null)
++    .where('i.expiresAt', '>', new Date())
++    .where('c.proprietorId', '!=', userId)
++    .where('c.id', '!=', userId)
++    .where(({ not, exists, selectFrom }) =>
++      not(
++        exists(
++          selectFrom('company_employee as e')
++            .select('e.userId')
++            .whereRef('e.companyId', '=', 'c.id')
++            .where('e.userId', '=', userId),
++        ),
++      ),
++    )
++    .execute();
++  const items: InboxInvitationDto[] = [
++    ...spaces.flatMap(({ senderRole, role, assigned, inviterId, proprietorId, ...row }) => {
++      const effectiveRole = senderRole === 'owner' || inviterId !== proprietorId ? senderRole : 'space_admin';
++      return allowedNamedInvitationRoles(effectiveRole).includes(assigned ? role : 'contributor')
++        ? [{ ...row, kind: 'space' as const, expiresAt: new Date(row.expiresAt).toISOString() }]
++        : [];
++    }),
++    ...organizations.map((row) => ({
++      ...row,
++      kind: 'organization' as const,
++      expiresAt: new Date(row.expiresAt).toISOString(),
++    })),
++  ];
++  return items.sort((a, b) => b.expiresAt.localeCompare(a.expiresAt) || a.invitationId.localeCompare(b.invitationId));
++}
+diff --git a/server/src/gallery/utils/apns.ts b/server/src/gallery/utils/apns.ts
+new file mode 100644
+--- /dev/null
++++ b/server/src/gallery/utils/apns.ts
+@@ -0,0 +1,96 @@
++import { createPrivateKey, sign } from 'node:crypto';
++import { readFileSync } from 'node:fs';
++import { connect } from 'node:http2';
++
++export type SpacePush = {
++  userId: string;
++  kind: 'invitations' | 'photos';
++  spaceId?: string;
++  body: string;
++  collapseId: string;
++};
++
++export function configuredApns() {
++  const {
++    SNPHOTOS_APNS_KEY_FILE: keyFile,
++    SNPHOTOS_APNS_KEY_ID: keyId,
++    SNPHOTOS_APNS_TEAM_ID: teamId,
++    SNPHOTOS_APNS_TOPIC: topic,
++  } = process.env;
++  if (!keyFile || !keyId || !teamId || !topic) return;
++  return { keyFile, keyId, teamId, topic, sandbox: process.env.SNPHOTOS_APNS_SANDBOX === 'true' };
++}
++
++export class ApnsSender {
++  private bearer?: { token: string; expires: number };
++  async send(device: string, message: SpacePush): Promise<'sent' | 'invalid' | 'retry'> {
++    const config = configuredApns();
++    if (!config) return 'retry';
++    const { keyFile, keyId, teamId, topic, sandbox } = config;
++    const now = Math.floor(Date.now() / 1000);
++    if (!this.bearer || this.bearer.expires <= now) {
++      const header = Buffer.from(JSON.stringify({ alg: 'ES256', kid: keyId })).toString('base64url');
++      const claims = Buffer.from(JSON.stringify({ iss: teamId, iat: now })).toString('base64url');
++      const input = header + '.' + claims;
++      const signature = sign('sha256', Buffer.from(input), {
++        key: createPrivateKey(readFileSync(keyFile)),
++        dsaEncoding: 'ieee-p1363',
++      });
++      this.bearer = { token: input + '.' + signature.toString('base64url'), expires: now + 45 * 60 };
++    }
++    const bearer = this.bearer.token;
++    return new Promise((resolve) => {
++      const client = connect(sandbox ? 'https://api.sandbox.push.apple.com' : 'https://api.push.apple.com');
++      const finish = (result: 'sent' | 'invalid' | 'retry') => {
++        clearTimeout(timer);
++        client.destroy();
++        resolve(result);
++      };
++      const timer = setTimeout(() => finish('retry'), 6000);
++      client.on('error', () => finish('retry'));
++      const request = client.request({
++        ':method': 'POST',
++        ':path': '/3/device/' + device,
++        authorization: 'bearer ' + bearer,
++        'apns-topic': topic,
++        'apns-push-type': 'alert',
++        'apns-priority': '10',
++        'apns-expiration': String(now + 3600),
++        'apns-collapse-id': message.collapseId,
++      });
++      let status = 0;
++      let body = '';
++      request.setEncoding('utf8');
++      request.on('response', (headers) => {
++        status = Number(headers[':status']);
++      });
++      request.on('data', (chunk) => {
++        body += chunk;
++      });
++      request.on('error', () => finish('retry'));
++      request.on('end', () => {
++        let reason = '';
++        try {
++          reason = JSON.parse(body).reason;
++        } catch {
++          /* Success has an empty response. */
++        }
++        finish(status === 200 ? 'sent' : status === 410 || reason === 'BadDeviceToken' ? 'invalid' : 'retry');
++      });
++      request.end(
++        JSON.stringify({
++          aps: {
++            alert: { title: 'SNPhotos', body: message.body },
++            sound: 'default',
++            'thread-id': message.spaceId ?? message.kind,
++          },
++          snphotos: {
++            kind: message.kind,
++            userId: message.userId,
++            ...(message.spaceId && { spaceId: message.spaceId }),
++          },
++        }),
++      );
++    });
++  }
++}
+diff --git a/server/src/gallery/services/ios-push.service.ts b/server/src/gallery/services/ios-push.service.ts
+new file mode 100644
+--- /dev/null
++++ b/server/src/gallery/services/ios-push.service.ts
+@@ -0,0 +1,253 @@
++import { BadRequestException, ForbiddenException, Injectable, Logger } from '@nestjs/common';
++import { sql, type Kysely, type Transaction } from 'kysely';
++import { InjectKysely } from 'nestjs-kysely';
++import { createHash } from 'node:crypto';
++import { OnEvent } from 'src/decorators.js';
++import type { AuthDto } from 'src/dtos/auth.dto.js';
++import { AssetType, ImmichWorker, UserStatus } from 'src/enum.js';
++import type { UpdateIosPushDto } from 'src/gallery/dtos/ios-push.dto.js';
++import { ApnsSender, configuredApns, type SpacePush } from 'src/gallery/utils/apns.js';
++import { listInboxInvitations } from 'src/gallery/utils/invitation-inbox.js';
++import { spaceVisibleAssetVisibilities } from 'src/utils/shared-space-album-scope.js';
++import type { DB } from 'src/schema/index.js';
++import type { ArgOf } from 'src/repositories/event.repository.js';
++
++const minute = 60_000;
++const day = 24 * 60 * minute;
++const intervals = { photos: 15 * minute, invitations: minute };
++type Kind = keyof typeof intervals;
++
++function sessionId(auth: AuthDto) {
++  if (!auth.session || auth.apiKey || auth.sharedLink)
++    throw new ForbiddenException('A signed-in device session is required');
++  return auth.session.id;
++}
++
++@Injectable()
++export class IosPushService {
++  private timer?: NodeJS.Timeout;
++  private running = false;
++  private emailInvitations = false;
++  private sender = new ApnsSender();
++  private logger = new Logger(IosPushService.name);
++
++  constructor(@InjectKysely() private db: Kysely<DB>) {}
++
++  @OnEvent({ name: 'ConfigInit', workers: [ImmichWorker.Microservices] })
++  configure({ newConfig }: ArgOf<'ConfigInit'>) {
++    this.emailInvitations = newConfig.server.spaceEmailInvitationsEnabled === true;
++  }
++
++  @OnEvent({ name: 'ConfigUpdate', workers: [ImmichWorker.Microservices], server: true })
++  reconfigure({ newConfig }: ArgOf<'ConfigUpdate'>) {
++    this.emailInvitations = newConfig.server.spaceEmailInvitationsEnabled === true;
++  }
++
++  @OnEvent({ name: 'AppBootstrap', workers: [ImmichWorker.Microservices] })
++  start() {
++    if (configuredApns()) this.timer = setInterval(() => void this.run(), 15_000).unref();
++  }
++  @OnEvent({ name: 'AppShutdown', workers: [ImmichWorker.Microservices] })
++  stop() {
++    clearInterval(this.timer);
++  }
++
++  async settings(auth: AuthDto) {
++    const row = await this.db
++      .selectFrom('ios_push_device')
++      .select(['photos', 'invitations'])
++      .where('sessionId', '=', sessionId(auth))
++      .executeTakeFirst();
++    return { available: !!configuredApns(), photos: row?.photos ?? false, invitations: row?.invitations ?? false };
++  }
++
++  async update(auth: AuthDto, dto: UpdateIosPushDto) {
++    const id = sessionId(auth);
++    await this.db.transaction().execute(async (tx) => {
++      if (dto.token) await sql`select pg_advisory_xact_lock(hashtextextended(${dto.token}, 1))`.execute(tx);
++      const session = await tx
++        .selectFrom('session')
++        .select('id')
++        .where('id', '=', id)
++        .where('userId', '=', auth.user.id)
++        .forUpdate()
++        .executeTakeFirst();
++      if (!session) throw new ForbiddenException();
++      const old = await tx
++        .selectFrom('ios_push_device')
++        .selectAll()
++        .where('sessionId', '=', id)
++        .forUpdate()
++        .executeTakeFirst();
++      const token = dto.token ?? old?.token;
++      if (!token) {
++        if (dto.invitations || dto.photos) throw new BadRequestException('Register this device first');
++        return;
++      }
++      // A token belongs to the currently authenticated installation, including after an account switch.
++      if (dto.token)
++        await tx.deleteFrom('ios_push_device').where('token', '=', token).where('sessionId', '!=', id).execute();
++      const now = new Date();
++      const photos = dto.photos ?? old?.photos ?? false;
++      const invitations = dto.invitations ?? old?.invitations ?? false;
++      const values = {
++        token,
++        language: dto.language ?? old?.language ?? 'en',
++        photos,
++        invitations,
++        photoSince: old && old.photos === photos ? old.photoSince : now,
++        nextPhoto: old && old.photos === photos ? old.nextPhoto : new Date(+now + intervals.photos),
++        inviteSince: old && old.invitations === invitations ? old.inviteSince : now,
++        nextInvite: old && old.invitations === invitations ? old.nextInvite : new Date(+now + intervals.invitations),
++      };
++      await tx
++        .insertInto('ios_push_device')
++        .values({ sessionId: id, ...values })
++        .onConflict((oc) => oc.column('sessionId').doUpdateSet(values))
++        .execute();
++    });
++    return this.settings(auth);
++  }
++
++  private async run() {
++    if (this.running) return;
++    this.running = true;
++    try {
++      for (const kind of ['invitations', 'photos'] as const) {
++        for (let i = 0; i < 100 && (await this.deliverNext(kind)); i++) {
++          /* process due subscriptions */
++        }
++      }
++    } catch {
++      this.logger.warn('Could not process the iOS push queue');
++    } finally {
++      this.running = false;
++    }
++  }
++
++  async deliverNext(kind: Kind) {
++    const due = kind === 'photos' ? 'nextPhoto' : 'nextInvite';
++    const cursor = kind === 'photos' ? 'photoSince' : 'inviteSince';
++    return this.db.transaction().execute(async (tx) => {
++      const now = new Date();
++      const device = await tx
++        .selectFrom('ios_push_device as d')
++        .innerJoin('session as s', 's.id', 'd.sessionId')
++        .innerJoin('user as u', 'u.id', 's.userId')
++        .selectAll('d')
++        .select('s.userId')
++        .where(kind, '=', true)
++        .where(due, '<=', now)
++        .where('u.status', '=', UserStatus.Active)
++        .where('u.deletedAt', 'is', null)
++        .where((eb) => eb.or([eb('s.expiresAt', 'is', null), eb('s.expiresAt', '>', now)]))
++        .orderBy(due)
++        .limit(1)
++        .forUpdate('d')
++        .skipLocked()
++        .executeTakeFirst();
++      if (!device) return false;
++      const since = new Date(Math.max(+new Date(device[cursor]), +now - day));
++      // Allow in-flight transactions to finish before advancing the notification cursor.
++      const end = new Date(Math.max(+since, +now - 30_000));
++      const vi = device.language.toLowerCase().startsWith('vi');
++      const summary =
++        kind === 'photos'
++          ? await this.photos(tx, device.userId, since, end, vi)
++          : await this.invites(tx, device.userId, since, end, vi);
++      const update = (values: { nextPhoto?: Date; nextInvite?: Date; photoSince?: Date; inviteSince?: Date }) =>
++        tx.updateTable('ios_push_device').set(values).where('sessionId', '=', device.sessionId).execute();
++      if (summary) {
++        const collapseId = createHash('sha256')
++          .update(kind + device.sessionId + new Date(device[cursor]).toISOString())
++          .digest('hex');
++        let result: 'sent' | 'invalid' | 'retry';
++        try {
++          result = await this.sender.send(device.token, { ...summary, userId: device.userId, kind, collapseId });
++        } catch {
++          result = 'retry';
++        }
++        if (result === 'invalid') {
++          await tx.deleteFrom('ios_push_device').where('sessionId', '=', device.sessionId).execute();
++          return true;
++        }
++        if (result === 'retry') {
++          await update({ [due]: new Date(+now + 5 * minute) });
++          return true;
++        }
++      }
++      await update({ [due]: new Date(+now + intervals[kind]), [cursor]: end });
++      return true;
++    });
++  }
++
++  private async photos(tx: Transaction<DB>, userId: string, since: Date, end: Date, vi: boolean) {
++    const member = tx.selectFrom('shared_space_member as m').where('m.userId', '=', userId);
++    const direct = member
++      .innerJoin('shared_space_asset as x', 'x.spaceId', 'm.spaceId')
++      .select(['m.spaceId', 'x.assetId'])
++      .where('x.addedById', '!=', userId)
++      .whereRef('x.addedAt', '>=', 'm.joinedAt')
++      .where('x.addedAt', '>', since)
++      .where('x.addedAt', '<=', end);
++    const album = member
++      .innerJoin('shared_space_album as link', 'link.spaceId', 'm.spaceId')
++      .innerJoin('album as al', 'al.id', 'link.albumId')
++      .where('al.deletedAt', 'is', null)
++      .innerJoin('album_asset as aa', 'aa.albumId', 'link.albumId')
++      .innerJoin('space_storage_reference as r', (j) =>
++        j.onRef('r.spaceId', '=', 'm.spaceId').onRef('r.assetId', '=', 'aa.assetId'),
++      )
++      .select(['m.spaceId', 'aa.assetId'])
++      .where('r.contributorId', '!=', userId)
++      .where('link.showInTimeline', '=', true)
++      .whereRef('aa.createdAt', '>=', 'link.createdAt')
++      .whereRef('aa.createdAt', '>=', 'm.joinedAt')
++      .where('aa.createdAt', '>', since)
++      .where('aa.createdAt', '<=', end);
++    const rows = await tx
++      .selectFrom(direct.union(album).as('candidate'))
++      .innerJoin('asset as a', 'a.id', 'candidate.assetId')
++      .where('a.type', '=', AssetType.Image)
++      .where('a.deletedAt', 'is', null)
++      .where('a.visibility', 'in', spaceVisibleAssetVisibilities)
++      .select(['candidate.spaceId', tx.fn.countAll<number>().as('total')])
++      .groupBy('candidate.spaceId')
++      .execute();
++    if (!rows.length) return;
++    const count = rows.reduce((n, row) => n + Number(row.total), 0);
++    return {
++      spaceId: rows.length === 1 ? rows[0].spaceId : undefined,
++      body: vi
++        ? `Có ${count} ảnh mới trong ${rows.length} Không gian.`
++        : `${count} new ${count === 1 ? 'photo' : 'photos'} in ${rows.length} shared ${rows.length === 1 ? 'Space' : 'Spaces'}.`,
++    };
++  }
++
++  private async invites(
++    tx: Transaction<DB>,
++    userId: string,
++    since: Date,
++    end: Date,
++    vi: boolean,
++  ): Promise<Pick<SpacePush, 'body'> | undefined> {
++    try {
++      // Both named invitation types encode issue time as their seven-day expiry.
++      const items = await listInboxInvitations(tx, userId, this.emailInvitations);
++      if (
++        items.some((item) => {
++          const issued = Date.parse(item.expiresAt) - 7 * day;
++          return issued > +since && issued <= +end;
++        })
++      ) {
++        return {
++          body: vi
++            ? 'Bạn có lời mời mới. Chạm để xem và tham gia.'
++            : 'You have a new invitation. Tap to view and join.',
++        };
++      }
++    } catch (error) {
++      if (!(error instanceof ForbiddenException)) throw error;
++    }
++  }
++}
+diff --git a/server/src/gallery/index.ts b/server/src/gallery/index.ts
+--- a/server/src/gallery/index.ts
++++ b/server/src/gallery/index.ts
+@@ -23,6 +23,9 @@
+ import { GalleryFaceController } from 'src/gallery/controllers/gallery-face.controller.js';
+ import { GalleryPeopleController } from 'src/gallery/controllers/gallery-people.controller.js';
+ import { GallerySearchController } from 'src/gallery/controllers/gallery-search.controller.js';
++import { IosPushController } from 'src/gallery/controllers/ios-push.controller.js';
++import { IosPushService } from 'src/gallery/services/ios-push.service.js';
++import { InvitationInboxController } from 'src/gallery/controllers/invitation-inbox.controller.js';
+ import { GalleryServerController } from 'src/gallery/controllers/gallery-server.controller.js';
+ import { GalleryTimelineController } from 'src/gallery/controllers/gallery-timeline.controller.js';
+ import { CleanupRepository } from 'src/gallery/repositories/cleanup.repository.js';
+@@ -116,6 +119,8 @@
+   GalleryAlbumController,
+   GallerySearchController,
+   GalleryServerController,
++  InvitationInboxController,
++  IosPushController,
+   GalleryTimelineController,
+ ];
+
+@@ -154,6 +159,7 @@
+ ];
+
+ export const galleryServices = [
++  IosPushService,
+   SnmarkAccessService,
+   SnmarkPolicyService,
+   SnmarkCaptureService,
+diff --git a/server/src/services/shared-space.service.ts b/server/src/services/shared-space.service.ts
+--- a/server/src/services/shared-space.service.ts
++++ b/server/src/services/shared-space.service.ts
+@@ -1,3 +1,4 @@
++import { listInboxInvitations } from 'src/gallery/utils/invitation-inbox.js';
+ import { BadRequestException, ForbiddenException, GoneException, Injectable, NotFoundException } from '@nestjs/common';
+ import { Kysely, Transaction } from 'kysely';
+ import { AssetFace, SharedSpacePerson } from 'src/database.js';
+@@ -667,7 +668,12 @@
+     });
+   }
+
+-  async acceptMemberEmail(auth: AuthDto, spaceId: string, code: string): Promise<void> {
++  async getInboxInvitations(userId: string) {
++    const config = await this.getConfig({ withCache: false });
++    return this.databaseRepository.transaction((tx) => listInboxInvitations(tx, userId, config.server.spaceEmailInvitationsEnabled === true));
++  }
++
++  async acceptMemberEmail(auth: AuthDto, spaceId: string, code: string | { revision: string }): Promise<void> {
+     const config = await this.getConfig({ withCache: false });
+     const joined = await this.databaseRepository.transaction((tx) =>
+       acceptSpaceEmailInvitation(tx, spaceId, code, auth.user.id, config.server.spaceEmailInvitationsEnabled === true),
+diff --git a/server/src/gallery/utils/space-email-invitation.ts b/server/src/gallery/utils/space-email-invitation.ts
+--- a/server/src/gallery/utils/space-email-invitation.ts
++++ b/server/src/gallery/utils/space-email-invitation.ts
+@@ -5,6 +5,7 @@
+ import { renderSpaceEmail } from 'src/emails/space.email.js';
+ import { SharedSpaceActivityType, SharedSpaceRole, UserStatus } from 'src/enum.js';
+ import type { PublicLinks } from 'src/gallery/dtos/public-links.dto.js';
++import { inboxSpaceRevision, rememberInboxEmail, verifiedInboxEmail } from 'src/gallery/utils/invitation-inbox.js';
+ import {
+   allowedNamedInvitationRoles,
+   canManageSpaceMembers,
+@@ -87,7 +88,7 @@
+ export async function acceptSpaceEmailInvitation(
+   tx: Transaction<DB>,
+   spaceId: string,
+-  code: string,
++  code: string | { revision: string },
+   userId: string,
+   emailInvitationsEnabled: boolean,
+ ) {
+@@ -99,16 +100,21 @@
+     .forUpdate()
+     .executeTakeFirst();
+   if (!space) throw new GoneException('Invitation unavailable');
+-  const hash = digest(code);
+-  const validDigests = [`manual:${hash}`];
+-  if (emailInvitationsEnabled) validDigests.push(hash);
+-  const invitation = await tx
++  let query = tx
+     .selectFrom('space_email_invitation')
+     .selectAll()
+     .where('spaceId', '=', spaceId)
+-    .where('digest', 'in', [...validDigests, ...validDigests.map((value) => 'assigned:' + value)])
+-    .where('expiresAt', '>', new Date())
+-    .executeTakeFirst();
++    .where('expiresAt', '>', new Date());
++  if (typeof code === 'string') {
++    const hash = digest(code);
++    const validDigests = [`manual:${hash}`];
++    if (emailInvitationsEnabled) validDigests.push(hash);
++    query = query.where('digest', 'in', [...validDigests, ...validDigests.map((value) => 'assigned:' + value)]);
++  } else {
++    query = query.where('email', '=', await verifiedInboxEmail(tx, userId)).where(inboxSpaceRevision('digest'), '=', code.revision)
++      .$if(!emailInvitationsEnabled, (qb) => qb.where('digest', 'like', '%manual:%'));
++  }
++  const invitation = await query.executeTakeFirst();
+   if (!invitation) throw new GoneException('Invitation unavailable');
+   const user = await tx
+     .selectFrom('user')
+@@ -142,6 +148,9 @@
+     .returning('digest')
+     .executeTakeFirst();
+   if (!redeemed) throw new GoneException('Invitation unavailable');
++  if (typeof code === 'string' && !invitation.digest.includes('manual:')) {
++    await rememberInboxEmail(tx, userId, invitation.email);
++  }
+   if (member) return false;
+   await tx.insertInto('shared_space_member').values({ spaceId, userId, role }).execute();
+   await tx.deleteFrom('space_join_request').where('spaceId', '=', spaceId).where('userId', '=', userId).execute();
+diff --git a/server/src/gallery/utils/company-employee-invitation.ts b/server/src/gallery/utils/company-employee-invitation.ts
+--- a/server/src/gallery/utils/company-employee-invitation.ts
++++ b/server/src/gallery/utils/company-employee-invitation.ts
+@@ -10,6 +10,7 @@
+ import { UserStatus } from 'src/enum.js';
+ import type { CompanyEmployeeInviteResultDto, CompanyInvitationPreviewDto } from 'src/gallery/dtos/company.dto.js';
+ import { resetAffectedDirectories } from 'src/gallery/utils/account-directory.js';
++import { rememberInboxEmail, verifiedInboxEmail } from 'src/gallery/utils/invitation-inbox.js';
+ import type { DB } from 'src/schema/index.js';
+
+ export type CompanyInviteMail = {
+@@ -68,13 +69,14 @@
+   return { id, email, expiresAt: new Date(saved.expiresAt).toISOString(), delivery: 'queued' };
+ }
+
+-async function resolveInvitation(tx: Transaction<DB>, actorId: string, code: string, write: boolean) {
+-  const hash = digest(code);
+-  const target = await tx
+-    .selectFrom('company_invitation')
+-    .select('companyId')
+-    .where('digest', '=', hash)
+-    .executeTakeFirst();
++type CompanyInvitationSelector = string | { invitationId: string };
++
++async function resolveInvitation(tx: Transaction<DB>, actorId: string, code: CompanyInvitationSelector, write: boolean) {
++  const source = tx.selectFrom('company_invitation').select(['companyId', 'digest']);
++  const target = await (typeof code === 'string'
++    ? source.where('digest', '=', digest(code))
++    : source.where('id', '=', code.invitationId).where('email', '=', await verifiedInboxEmail(tx, actorId))
++  ).executeTakeFirst();
+   if (!target) throw new NotFoundException('Invitation unavailable');
+   const actor = await tx
+     .selectFrom('user')
+@@ -103,7 +105,7 @@
+         'expiresAt',
+         sql<boolean>`"expiresAt" <= now()`.as('expired'),
+       ])
+-      .where('digest', '=', hash)
++      .where('digest', '=', target.digest)
+       .where('companyId', '=', company.id)
+       .executeTakeFirst());
+   if (!company || !invitation) throw new NotFoundException('Invitation unavailable');
+@@ -142,7 +144,7 @@
+   };
+ }
+
+-export async function acceptCompanyEmployeeInvitation(tx: Transaction<DB>, actorId: string, code: string) {
++export async function acceptCompanyEmployeeInvitation(tx: Transaction<DB>, actorId: string, code: CompanyInvitationSelector) {
+   const { company, invitation, state } = await resolveInvitation(tx, actorId, code, true);
+   if (invitation.acceptedAt) return;
+   if (state === 'expired') {
+@@ -153,6 +155,7 @@
+     if (state === 'member') throw new ConflictException('Already a company member');
+     await tx.deleteFrom('company_invitation').where('id', '=', invitation.id).execute();
+   } else {
++    if (typeof code === 'string') await rememberInboxEmail(tx, actorId, invitation.email);
+     await tx
+       .updateTable('company_invitation')
+       .set({ acceptedAt: new Date(), acceptedById: actorId })
+diff --git a/server/src/gallery/services/company.service.ts b/server/src/gallery/services/company.service.ts
+--- a/server/src/gallery/services/company.service.ts
++++ b/server/src/gallery/services/company.service.ts
+@@ -243,7 +243,7 @@
+     return this.db.transaction().execute((tx) => previewCompanyEmployeeInvitation(tx, userId, code));
+   }
+
+-  join(userId: string, code: string) {
++  join(userId: string, code: string | { invitationId: string }) {
+     return this.db.transaction().execute((tx) => acceptCompanyEmployeeInvitation(tx, userId, code));
+   }
+
+@@ -357,4 +357,4 @@
+       await resetAffectedDirectories(tx, memberId);
+     });
+   }
+-}
+\ No newline at end of file
++}
+diff --git a/server/src/schema/tables/invitation-inbox-identity.table.ts b/server/src/schema/tables/invitation-inbox-identity.table.ts
+new file mode 100644
+--- /dev/null
++++ b/server/src/schema/tables/invitation-inbox-identity.table.ts
+@@ -0,0 +1,11 @@
++import { Column, ForeignKeyColumn, Table } from '@immich/sql-tools';
++import { UserTable } from 'src/schema/tables/user.table.js';
++
++@Table('invitation_inbox_identity')
++export class InvitationInboxIdentityTable {
++  @ForeignKeyColumn(() => UserTable, { primary: true, index: false, onDelete: 'CASCADE', onUpdate: 'CASCADE' })
++  userId!: string;
++
++  @Column({ type: 'text' })
++  email!: string;
++}
+diff --git a/server/src/schema/tables/ios-push-device.table.ts b/server/src/schema/tables/ios-push-device.table.ts
+new file mode 100644
+--- /dev/null
++++ b/server/src/schema/tables/ios-push-device.table.ts
+@@ -0,0 +1,32 @@
++import { Column, ForeignKeyColumn, Table, type Generated, type Timestamp } from '@immich/sql-tools';
++import { SessionTable } from 'src/schema/tables/session.table.js';
++
++@Table('ios_push_device')
++export class IosPushDeviceTable {
++  @ForeignKeyColumn(() => SessionTable, { primary: true, index: false, onDelete: 'CASCADE', onUpdate: 'CASCADE' })
++  sessionId!: string;
++
++  @Column({ type: 'text', unique: true })
++  token!: string;
++
++  @Column({ type: 'text' })
++  language!: string;
++
++  @Column({ type: 'boolean', default: false })
++  invitations!: Generated<boolean>;
++
++  @Column({ type: 'boolean', default: false })
++  photos!: Generated<boolean>;
++
++  @Column({ type: 'timestamp with time zone' })
++  inviteSince!: Timestamp;
++
++  @Column({ type: 'timestamp with time zone' })
++  photoSince!: Timestamp;
++
++  @Column({ type: 'timestamp with time zone' })
++  nextInvite!: Timestamp;
++
++  @Column({ type: 'timestamp with time zone' })
++  nextPhoto!: Timestamp;
++}
+diff --git a/server/src/schema/tables/shared-space-asset.table.ts b/server/src/schema/tables/shared-space-asset.table.ts
+--- a/server/src/schema/tables/shared-space-asset.table.ts
++++ b/server/src/schema/tables/shared-space-asset.table.ts
+@@ -2,6 +2,7 @@
+   AfterDeleteTrigger,
+   CreateDateColumn,
+   ForeignKeyColumn,
++  Index,
+   Table,
+   Timestamp,
+   UpdateDateColumn,
+@@ -14,6 +15,7 @@
+ import { UserTable } from 'src/schema/tables/user.table.js';
+
+ @Table('shared_space_asset')
++@Index({ name: 'IDX_shared_space_asset_space_addedAt', columns: ['spaceId','addedAt'] })
+ @UpdatedAtTrigger('shared_space_asset_updatedAt')
+ @AfterDeleteTrigger({
+   scope: 'statement',
+diff --git a/server/src/schema/gallery.ts b/server/src/schema/gallery.ts
+--- a/server/src/schema/gallery.ts
++++ b/server/src/schema/gallery.ts
+@@ -19,6 +19,8 @@
+ import { AssetVideoTrimTable } from 'src/schema/tables/asset-video-trim.table.js';
+ import { CleanupDayReviewTable } from 'src/schema/tables/cleanup-day-review.table.js';
+ import { CleanupDecisionTable } from 'src/schema/tables/cleanup-decision.table.js';
++import { InvitationInboxIdentityTable } from 'src/schema/tables/invitation-inbox-identity.table.js';
++import { IosPushDeviceTable } from 'src/schema/tables/ios-push-device.table.js';
+ import { CompanyInvitationTable } from 'src/schema/tables/company-invitation.table.js';
+ import { CompanyMemberAllocationTable } from 'src/schema/tables/company-member-allocation.table.js';
+ import { CompanyEmployeeTable } from 'src/schema/tables/company-employee.table.js';
+@@ -79,6 +81,8 @@
+   CompanyWorkspaceTable,
+   CompanyEmployeeTable,
+   CompanyInvitationTable,
++  InvitationInboxIdentityTable,
++  IosPushDeviceTable,
+   SpaceInvitationTable,
+   SpaceEmailInvitationTable,
+   SpaceStorageChargeTable,
+@@ -156,6 +160,8 @@
+   company_workspace: CompanyWorkspaceTable;
+   company_employee: CompanyEmployeeTable;
+   company_invitation: CompanyInvitationTable;
++  invitation_inbox_identity: InvitationInboxIdentityTable;
++  ios_push_device: IosPushDeviceTable;
+   space_invitation: SpaceInvitationTable;
+   space_email_invitation: SpaceEmailInvitationTable;
+   space_storage_charge: SpaceStorageChargeTable;
+diff --git a/server/src/schema/migrations-gallery/1802900000000-InvitationInboxIdentity.ts b/server/src/schema/migrations-gallery/1802900000000-InvitationInboxIdentity.ts
+new file mode 100644
+--- /dev/null
++++ b/server/src/schema/migrations-gallery/1802900000000-InvitationInboxIdentity.ts
+@@ -0,0 +1,42 @@
++import { sql, type Kysely } from 'kysely';
++
++export async function up(db: Kysely<unknown>) {
++  await sql`CREATE TABLE invitation_inbox_identity (
++    "userId" uuid PRIMARY KEY REFERENCES "user"(id) ON DELETE CASCADE ON UPDATE CASCADE, email text NOT NULL
++  )`.execute(db);
++  await sql`CREATE TABLE ios_push_device (
++    "sessionId" uuid PRIMARY KEY REFERENCES session(id) ON UPDATE CASCADE ON DELETE CASCADE,
++    token text UNIQUE NOT NULL, language text NOT NULL, invitations boolean NOT NULL DEFAULT false, photos boolean NOT NULL DEFAULT false,
++    "inviteSince" timestamptz NOT NULL, "photoSince" timestamptz NOT NULL, "nextInvite" timestamptz NOT NULL, "nextPhoto" timestamptz NOT NULL
++  )`.execute(db);
++  await sql`CREATE INDEX "IDX_shared_space_asset_space_addedAt" ON shared_space_asset ("spaceId","addedAt")`.execute(
++    db,
++  );
++  // A completed named organization email invitation already proved mailbox ownership.
++  await sql`INSERT INTO invitation_inbox_identity ("userId",email)
++    SELECT DISTINCT u.id,i.email FROM company_invitation i JOIN "user" u ON u.id=i."acceptedById"
++    WHERE i."acceptedAt" IS NOT NULL AND i.email=lower(trim(u.email))`.execute(db);
++  await sql`INSERT INTO invitation_inbox_identity ("userId", email)
++    SELECT u.id, j.value FROM system_metadata s CROSS JOIN LATERAL jsonb_each_text(CASE WHEN s.key='snphotos-inbox-verified-rollback' THEN s.value ELSE '{}'::jsonb END) j
++      JOIN "user" u ON u.id::text=j.key AND lower(trim(u.email))=j.value
++    WHERE s.key='snphotos-inbox-verified-rollback' ON CONFLICT ("userId") DO NOTHING`.execute(db);
++  await sql`INSERT INTO ios_push_device
++    SELECT d.* FROM system_metadata s CROSS JOIN LATERAL jsonb_populate_recordset(NULL::ios_push_device,
++      CASE WHEN s.key='snphotos-ios-push-rollback' THEN s.value ELSE '[]'::jsonb END) d
++    JOIN session sess ON sess.id=d."sessionId" WHERE s.key='snphotos-ios-push-rollback'`.execute(db);
++  await sql`DELETE FROM system_metadata WHERE key IN ('snphotos-ios-push-rollback','snphotos-inbox-verified-rollback')`.execute(
++    db,
++  );
++}
++
++export async function down(db: Kysely<unknown>) {
++  await sql`INSERT INTO system_metadata(key,value)
++    SELECT 'snphotos-inbox-verified-rollback', coalesce(jsonb_object_agg("userId"::text,email),'{}'::jsonb)
++    FROM invitation_inbox_identity ON CONFLICT(key) DO UPDATE SET value=excluded.value`.execute(db);
++  await sql`INSERT INTO system_metadata(key,value)
++    SELECT 'snphotos-ios-push-rollback', coalesce(jsonb_agg(to_jsonb(d)),'[]'::jsonb) FROM ios_push_device d
++    ON CONFLICT(key) DO UPDATE SET value=excluded.value`.execute(db);
++  await sql`DROP INDEX "IDX_shared_space_asset_space_addedAt"`.execute(db);
++  await sql`DROP TABLE ios_push_device`.execute(db);
++  await sql`DROP TABLE invitation_inbox_identity`.execute(db);
++}
+diff --git a/server/src/schema/migrations-gallery/ORDER b/server/src/schema/migrations-gallery/ORDER
+--- a/server/src/schema/migrations-gallery/ORDER
++++ b/server/src/schema/migrations-gallery/ORDER
+@@ -100,3 +100,4 @@
+ 1802600000000-CompanyBillingProfile
+ 1802700000000-CompanyEmployeeEmailInvitations
+ 1802800000000-SnmarkSync
++1802900000000-InvitationInboxIdentity
+diff --git a/server/src/schema/gallery-upstream-fks.json b/server/src/schema/gallery-upstream-fks.json
+--- a/server/src/schema/gallery-upstream-fks.json
++++ b/server/src/schema/gallery-upstream-fks.json
+@@ -111,6 +111,7 @@
+         "face_person_verdict_actorId_fkey",
+         "face_repair_decline_declinedBy_fkey",
+         "face_repair_scan_requestedBy_fkey",
++        "invitation_inbox_identity_userId_fkey",
+         "library_user_userId_fkey",
+         "person_group_split_ownerId_fkey",
+         "person_group_split_person_ownerId_fkey",
+@@ -148,6 +149,7 @@
+         "id"
+       ],
+       "forkForeignKeys": [
++        "ios_push_device_sessionId_fkey",
+         "snmark_authorization_sessionId_fkey"
+       ]
+     }
+diff --git a/scripts/revert-to-immich.sql b/scripts/revert-to-immich.sql
+--- a/scripts/revert-to-immich.sql
++++ b/scripts/revert-to-immich.sql
+@@ -777,6 +777,13 @@
+ DROP TABLE IF EXISTS "snmark_connection" CASCADE;
+ DROP TABLE IF EXISTS "snmark_authorization" CASCADE;
+ DROP TABLE IF EXISTS "company_invitation" CASCADE;
++DROP TABLE IF EXISTS "space_storage_reference" CASCADE;
++DROP TABLE IF EXISTS "space_storage_charge" CASCADE;
++DROP TABLE IF EXISTS "company_member_allocation" CASCADE;
++DROP TABLE IF EXISTS "space_join_request" CASCADE;
++DELETE FROM system_metadata WHERE key IN ('snphotos-ios-push-rollback','snphotos-inbox-verified-rollback');
++DROP TABLE IF EXISTS "ios_push_device" CASCADE;
++DROP TABLE IF EXISTS "invitation_inbox_identity" CASCADE;
+ DROP TABLE IF EXISTS "space_storage_reference" CASCADE;
+ DROP TABLE IF EXISTS "space_storage_charge" CASCADE;
+ DROP TABLE IF EXISTS "company_member_allocation" CASCADE;
+@@ -1293,6 +1300,7 @@
+   '1802500000000-CompanyEmployeeRoster',
+   '1802600000000-CompanyBillingProfile',
+   '1802800000000-SnmarkSync',
++  '1802900000000-InvitationInboxIdentity',
+   '1802700000000-CompanyEmployeeEmailInvitations',
+   -- Pre-rename name, recorded by builds from before the ledger split: this migration was
+   -- renumbered off 1793000000000 when fork PR #1060 took that timestamp, but rolling RC instances
+@@ -1397,7 +1405,7 @@
+        'shared_space', 'user_group_member', 'user_group', 'account_plan', 'company_workspace', 'company_invitation', 'company_employee',
+        'space_storage_reference', 'space_storage_charge', 'company_member_allocation',
+        'snmark_authorization', 'snmark_connection', 'snmark_spent_refresh', 'snmark_policy_revision', 'snmark_album_mapping', 'snmark_capture',
+-       'space_email_invitation', 'space_join_request', 'space_join_link', 'space_invitation',
++       'ios_push_device', 'invitation_inbox_identity', 'space_email_invitation', 'space_join_request', 'space_join_link', 'space_invitation',
+        'classification_prompt_embedding', 'classification_category',
+        'storage_migration_log', 'asset_duplicate_checksum',
+        'face_person_verdict', 'face_repair_scan', 'face_repair_decline',
+diff --git a/server/src/services/auth.service.ts b/server/src/services/auth.service.ts
+--- a/server/src/services/auth.service.ts
++++ b/server/src/services/auth.service.ts
+@@ -378,6 +378,9 @@
+       await this.syncProfilePicture(user, profile.picture);
+     }
+
++    if (rawProfile.email_verified === true && rawProfile.email?.trim().toLowerCase() === user.email.trim().toLowerCase()) {
++      await this.userRepository.rememberVerifiedInboxEmail(user.id, user.email);
++    }
+     return this.createLoginResponse(user, loginDetails, oauthSid, oauthBearerToken);
+   }
+
+diff --git a/server/test/medium/specs/gallery/invitation-inbox.medium.spec.ts b/server/test/medium/specs/gallery/invitation-inbox.medium.spec.ts
+new file mode 100644
+--- /dev/null
++++ b/server/test/medium/specs/gallery/invitation-inbox.medium.spec.ts
+@@ -0,0 +1,116 @@
++import type { Kysely } from 'kysely';
++import { defaults } from 'src/dtos/config.dto.js';
++import { CompanyService } from 'src/gallery/services/company.service.js';
++import { ensureCompanyWorkspace } from 'src/gallery/utils/company-workspace.js';
++import { rememberInboxEmail } from 'src/gallery/utils/invitation-inbox.js';
++import { DatabaseRepository } from 'src/repositories/database.repository.js';
++import { JobRepository } from 'src/repositories/job.repository.js';
++import { LoggingRepository } from 'src/repositories/logging.repository.js';
++import { SharedSpaceRepository } from 'src/repositories/shared-space.repository.js';
++import { UserRepository } from 'src/repositories/user.repository.js';
++import type { DB } from 'src/schema/index.js';
++import { SharedSpaceService } from 'src/services/shared-space.service.js';
++import { newMediumService } from 'test/medium.factory.js';
++import { employeeInvitation, legacyCompanyInvitation } from 'test/medium/company-invitation.fixture.js';
++import { factory } from 'test/small.factory.js';
++import { getKyselyDB } from 'test/utils.js';
++
++let db: Kysely<DB>;
++beforeAll(async () => {
++  db = await getKyselyDB();
++});
++afterAll(async () => db?.destroy());
++
++it('lists only addressed pending invitations and rechecks scope, revision and role at acceptance', async () => {
++  const { sut, ctx } = newMediumService(SharedSpaceService, {
++    database: db,
++    real: [DatabaseRepository, SharedSpaceRepository, UserRepository],
++    mock: [LoggingRepository, JobRepository],
++  });
++  const config = structuredClone(defaults);
++  config.server.spaceEmailInvitationsEnabled = true;
++  vi.spyOn(sut, 'getConfig').mockResolvedValue(config);
++  ctx.getMock(JobRepository).queue.mockResolvedValue();
++  ctx.getMock(JobRepository).queueAll.mockResolvedValue();
++  const { user: owner } = await ctx.newUser();
++  const { user: guest } = await ctx.newUser();
++  const { user: other } = await ctx.newUser();
++  const ownerAuth = factory.auth({ user: owner });
++  const guestAuth = factory.auth({ user: guest });
++  const { space } = await ctx.newSharedSpace({ createdById: owner.id });
++  await ctx.newSharedSpaceMember({ spaceId: space.id, userId: owner.id, role: 'owner' });
++  await db.updateTable('account_plan').set({ kind: 'company' }).where('ownerId', '=', owner.id).execute();
++  const company = await db.transaction().execute((tx) => ensureCompanyWorkspace(tx, owner.id, 'Studio', null));
++  const companies = new CompanyService(db);
++  const mail = await employeeInvitation(db, companies, owner.id, company.id, guest.id);
++  await expect(sut.getInboxInvitations(guest.id)).rejects.toMatchObject({ status: 403 });
++  await db.transaction().execute(async (tx) => {
++    await rememberInboxEmail(tx, guest.id, guest.email);
++    await rememberInboxEmail(tx, other.id, other.email);
++  });
++  await legacyCompanyInvitation(db, company.id);
++  const legacyId = await db
++    .selectFrom('company_invitation')
++    .select('id')
++    .where('companyId', '=', company.id)
++    .where('email', 'is', null)
++    .executeTakeFirstOrThrow();
++  await expect(companies.join(guest.id, { invitationId: legacyId.id })).rejects.toMatchObject({ status: 404 });
++  const firstLink = await sut.createMemberInvitationLink(ownerAuth, space.id, guest.email, 'editor');
++  const items = await sut.getInboxInvitations(guest.id);
++  expect(items).toHaveLength(2);
++  expect(JSON.stringify(items)).not.toContain(mail.code);
++  expect(JSON.stringify(items)).not.toContain(firstLink.code);
++  const org = items.find((item) => item.kind === 'organization')!;
++  const first = items.find((item) => item.kind === 'space')!;
++  expect(org).toMatchObject({ targetId: company.id, name: 'Studio' });
++  expect(first).toMatchObject({ targetId: space.id, inviterName: owner.name });
++  expect(await sut.getInboxInvitations(other.id)).toEqual([]);
++  await expect(companies.join(other.id, { invitationId: org.invitationId })).rejects.toMatchObject({ status: 404 });
++  await expect(
++    sut.acceptMemberEmail(factory.auth({ user: other }), space.id, { revision: first.invitationId }),
++  ).rejects.toMatchObject({ status: 410 });
++  await sut.createMemberInvitationLink(ownerAuth, space.id, guest.email, 'viewer');
++  await expect(sut.acceptMemberEmail(guestAuth, space.id, { revision: first.invitationId })).rejects.toMatchObject({
++    status: 410,
++  });
++  const renewed = (await sut.getInboxInvitations(guest.id)).find((item) => item.kind === 'space')!;
++  // Simulate the same row delivered by email instead of the manual sharing flow.
++  const updateDelivery = (digest: string) =>
++    db.updateTable('space_email_invitation').set({ digest }).where('spaceId', '=', space.id).execute();
++  const original = await db
++    .selectFrom('space_email_invitation')
++    .select('digest')
++    .where('spaceId', '=', space.id)
++    .executeTakeFirstOrThrow();
++  await updateDelivery(original.digest.replace('manual:', ''));
++  const emailItem = (await sut.getInboxInvitations(guest.id)).find((item) => item.kind === 'space')!;
++  config.server.spaceEmailInvitationsEnabled = false;
++  expect((await sut.getInboxInvitations(guest.id)).map((item) => item.kind)).toEqual(['organization']);
++  await expect(sut.acceptMemberEmail(guestAuth, space.id, { revision: emailItem.invitationId })).rejects.toMatchObject({
++    status: 410,
++  });
++  await updateDelivery(original.digest);
++  await Promise.all([0, 1].map(() => sut.acceptMemberEmail(guestAuth, space.id, { revision: renewed.invitationId })));
++  expect(
++    await db
++      .selectFrom('shared_space_member')
++      .select('role')
++      .where('spaceId', '=', space.id)
++      .where('userId', '=', guest.id)
++      .execute(),
++  ).toEqual([{ role: 'viewer' }]);
++  await db
++    .updateTable('user')
++    .set({ email: 'changed-' + guest.email })
++    .where('id', '=', guest.id)
++    .execute();
++  await expect(sut.getInboxInvitations(guest.id)).rejects.toMatchObject({ status: 403 });
++  await db.updateTable('user').set({ email: guest.email }).where('id', '=', guest.id).execute();
++  await companies.join(guest.id, { invitationId: org.invitationId });
++  await companies.join(guest.id, { invitationId: org.invitationId });
++  expect(await db.selectFrom('company_employee').select('companyId').where('userId', '=', guest.id).execute()).toEqual([
++    { companyId: company.id },
++  ]);
++  expect(await sut.getInboxInvitations(guest.id)).toEqual([]);
++});
+diff --git a/server/test/medium/specs/gallery/ios-push.medium.spec.ts b/server/test/medium/specs/gallery/ios-push.medium.spec.ts
+new file mode 100644
+--- /dev/null
++++ b/server/test/medium/specs/gallery/ios-push.medium.spec.ts
+@@ -0,0 +1,150 @@
++import type { Kysely } from 'kysely';
++import { AssetType, AssetVisibility } from 'src/enum.js';
++import { IosPushService } from 'src/gallery/services/ios-push.service.js';
++import { ApnsSender } from 'src/gallery/utils/apns.js';
++import { rememberInboxEmail } from 'src/gallery/utils/invitation-inbox.js';
++import { LoggingRepository } from 'src/repositories/logging.repository.js';
++import type { DB } from 'src/schema/index.js';
++import { SharedSpaceService } from 'src/services/shared-space.service.js';
++import { newMediumService } from 'test/medium.factory.js';
++import { factory } from 'test/small.factory.js';
++import { getKyselyDB } from 'test/utils.js';
++
++let db: Kysely<DB>;
++beforeAll(async () => {
++  db = await getKyselyDB();
++});
++afterAll(async () => db?.destroy());
++afterEach(() => vi.restoreAllMocks());
++
++it('groups visible photos, excludes the uploader and departed members, retries and honors opt-out', async () => {
++  const { ctx } = newMediumService(SharedSpaceService, { database: db, real: [], mock: [LoggingRepository] });
++  const push = new IosPushService(db);
++  const send = vi.spyOn(ApnsSender.prototype, 'send').mockResolvedValue('sent');
++  const { user: owner } = await ctx.newUser();
++  const { user: viewer } = await ctx.newUser();
++  const { session } = await ctx.newSession({ userId: viewer.id });
++  const auth = factory.auth({ user: viewer, session });
++  const { space } = await ctx.newSharedSpace({ createdById: owner.id });
++  await ctx.newSharedSpaceMember({ spaceId: space.id, userId: viewer.id, role: 'viewer' });
++  const before = new Date(Date.now() - 3600000),
++    added = new Date(Date.now() - 120000);
++  await db.updateTable('shared_space_member').set({ joinedAt: before }).where('spaceId', '=', space.id).execute();
++  await push.update(auth, { token: 'a1'.repeat(32), language: 'vi', photos: true });
++  await expect(push.settings({ ...auth, session: undefined })).rejects.toMatchObject({ status: 403 });
++  expect(await push.settings(auth)).toMatchObject({ photos: true, invitations: false });
++  expect(await push.deliverNext('photos')).toBe(false);
++  for (const [visibility, uploader, type] of [
++    [AssetVisibility.Timeline, owner.id, AssetType.Image],
++    [AssetVisibility.Archive, owner.id, AssetType.Image],
++    [AssetVisibility.Hidden, owner.id, AssetType.Image],
++    [AssetVisibility.Locked, owner.id, AssetType.Image],
++    [AssetVisibility.Timeline, viewer.id, AssetType.Image],
++    [AssetVisibility.Timeline, owner.id, AssetType.Video],
++  ] as const) {
++    const { asset } = await ctx.newAsset({ ownerId: owner.id, type, visibility });
++    await db
++      .insertInto('shared_space_asset')
++      .values({ spaceId: space.id, assetId: asset.id, addedById: uploader, addedAt: added })
++      .execute();
++  }
++  const { album } = await ctx.newAlbum({ ownerId: owner.id, albumName: 'Space uploads' });
++  await db
++    .insertInto('shared_space_album')
++    .values({ spaceId: space.id, albumId: album.id, createdAt: before })
++    .execute();
++  const { asset: albumPhoto } = await ctx.newAsset({ ownerId: owner.id, type: AssetType.Image });
++  const direct = await db
++    .selectFrom('shared_space_asset as x')
++    .innerJoin('asset as a', 'a.id', 'x.assetId')
++    .select('x.assetId')
++    .where('x.spaceId', '=', space.id)
++    .where('x.addedById', '=', owner.id)
++    .where('a.type', '=', AssetType.Image)
++    .where('a.visibility', '=', AssetVisibility.Timeline)
++    .executeTakeFirstOrThrow();
++  for (const assetId of [direct.assetId, albumPhoto.id]) {
++    await db
++      .insertInto('space_storage_reference')
++      .values({ spaceId: space.id, assetId, contributorId: owner.id })
++      .execute();
++    await db.insertInto('album_asset').values({ albumId: album.id, assetId, createdAt: added }).execute();
++  }
++  const due = () =>
++    db
++      .updateTable('ios_push_device')
++      .set({ photoSince: before, nextPhoto: before })
++      .where('sessionId', '=', session.id)
++      .execute();
++  await due();
++  send.mockResolvedValueOnce('retry');
++  expect(await push.deliverNext('photos')).toBe(true);
++  expect(await push.deliverNext('photos')).toBe(false);
++  await db.updateTable('ios_push_device').set({ nextPhoto: before }).where('sessionId', '=', session.id).execute();
++  await Promise.all([push.deliverNext('photos'), push.deliverNext('photos')]);
++  expect(send).toHaveBeenCalledTimes(2);
++  expect(send.mock.calls[0]).toEqual(send.mock.calls[1]);
++  expect(send.mock.calls[1][1]).toMatchObject({
++    kind: 'photos',
++    spaceId: space.id,
++    userId: viewer.id,
++    body: 'Có 3 ảnh mới trong 1 Không gian.',
++  });
++  await due();
++  await push.update(auth, { photos: false });
++  expect(await push.deliverNext('photos')).toBe(false);
++  await push.update(auth, { photos: true });
++  await due();
++  await db.deleteFrom('shared_space_member').where('spaceId', '=', space.id).where('userId', '=', viewer.id).execute();
++  await push.deliverNext('photos');
++  expect(send).toHaveBeenCalledTimes(2);
++  await db.deleteFrom('session').where('id', '=', session.id).execute();
++  expect(
++    await db.selectFrom('ios_push_device').select('sessionId').where('sessionId', '=', session.id).execute(),
++  ).toEqual([]);
++});
++
++it('requires mailbox proof for an invitation alert, drops invalid tokens and changes account without transferring opt-ins', async () => {
++  const { ctx } = newMediumService(SharedSpaceService, { database: db, real: [], mock: [LoggingRepository] });
++  const push = new IosPushService(db);
++  const send = vi.spyOn(ApnsSender.prototype, 'send').mockResolvedValue('invalid');
++  const { user: owner } = await ctx.newUser(),
++    { user: guest } = await ctx.newUser();
++  const { session } = await ctx.newSession({ userId: guest.id });
++  const auth = factory.auth({ user: guest, session });
++  const { space } = await ctx.newSharedSpace({ createdById: owner.id });
++  await ctx.newSharedSpaceMember({ spaceId: space.id, userId: owner.id, role: 'owner' });
++  const before = new Date(Date.now() - 3600000);
++  await db
++    .insertInto('space_email_invitation')
++    .values({
++      spaceId: space.id,
++      email: guest.email,
++      inviterId: owner.id,
++      expiresAt: new Date(Date.now() + 7 * 86400000 - 120000),
++      digest: 'manual:' + 'f'.repeat(64),
++    })
++    .execute();
++  const token = 'b2'.repeat(32);
++  await push.update(auth, { token, invitations: true });
++  const due = () =>
++    db
++      .updateTable('ios_push_device')
++      .set({ inviteSince: before, nextInvite: before })
++      .where('sessionId', '=', session.id)
++      .execute();
++  await due();
++  await push.deliverNext('invitations');
++  expect(send).not.toHaveBeenCalled();
++  await db.transaction().execute((tx) => rememberInboxEmail(tx, guest.id, guest.email));
++  await due();
++  await push.deliverNext('invitations');
++  expect(send).toHaveBeenCalledTimes(1);
++  expect(await push.settings(auth)).toMatchObject({ photos: false, invitations: false });
++  await push.update(auth, { token, invitations: true });
++  const { session: otherSession } = await ctx.newSession({ userId: owner.id });
++  const otherAuth = factory.auth({ user: owner, session: otherSession });
++  await push.update(otherAuth, { token });
++  expect(await push.settings(auth)).toMatchObject({ invitations: false, photos: false });
++  expect(await push.settings(otherAuth)).toMatchObject({ invitations: false, photos: false });
++});
+diff --git a/server/src/repositories/user.repository.ts b/server/src/repositories/user.repository.ts
+--- a/server/src/repositories/user.repository.ts
++++ b/server/src/repositories/user.repository.ts
+@@ -1,3 +1,4 @@
++import { rememberInboxEmail } from 'src/gallery/utils/invitation-inbox.js';
+ import { ConflictException, Injectable } from '@nestjs/common';
+ import { sql, type ExpressionBuilder, type Insertable, type Kysely, type Updateable } from 'kysely';
+ import { jsonArrayFrom } from 'kysely/helpers/postgres';
+@@ -64,6 +65,10 @@
+ @Injectable()
+ export class UserRepository {
+   constructor(@InjectKysely() private db: Kysely<DB>) {}
++
++  rememberVerifiedInboxEmail(userId: string, email: string) {
++    return rememberInboxEmail(this.db, userId, email);
++  }
+
+   @GenerateSql({ params: [DummyValue.UUID, DummyValue.BOOLEAN] })
+   get(userId: string, options: UserFindOptions): Promise<UserAdmin | undefined> {

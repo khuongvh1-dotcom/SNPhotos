@@ -2,12 +2,15 @@ import 'dart:convert';
 
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:immich_mobile/gallery/invitations/invitation_inbox_page.dart';
 import 'package:immich_mobile/gallery/invitations/invitation_link.dart';
 import 'package:immich_mobile/gallery/invitations/invitation_recipient.dart';
+import 'package:immich_mobile/gallery/invitations/ios_push.dart';
 import 'package:immich_mobile/gallery/invitations/receive_invitation_page.dart';
 import 'package:immich_mobile/models/auth/auth_state.model.dart';
 import 'package:immich_mobile/providers/api.provider.dart';
@@ -29,6 +32,8 @@ final named = Uri.parse('$origin/spaces/invitation/$space/$code');
 final shared = Uri.parse('$origin/spaces/join/$space/$code');
 
 class _Service extends Mock implements ApiService {}
+
+class _Users extends Mock implements UsersApi {}
 
 class _Auth extends StateNotifier<AuthState> with Mock implements AuthNotifier {
   _Auth({bool signedIn = true})
@@ -88,6 +93,99 @@ void main() {
     await harness.router.maybePop();
     await tester.pumpAndSettle();
     expect(harness.router.current.name, isNot(receiveInvitationRouteName));
+  });
+
+  test('routes push taps only for the account they were sent to', () {
+    expect(iosPushRoute({'kind': 'invitations', 'userId': 'alice'}, 'alice')?.routeName, receiveInvitationRouteName);
+    expect(
+      iosPushRoute({'kind': 'photos', 'userId': 'alice', 'spaceId': space}, 'alice')?.routeName,
+      'SpaceDetailRoute',
+    );
+    expect(iosPushRoute({'kind': 'photos', 'userId': 'alice'}, 'alice')?.routeName, 'SpacesRoute');
+    expect(iosPushRoute({'kind': 'invitations', 'userId': 'alice'}, 'bob'), isNull);
+  });
+
+  testWidgets('inbox shows invitations and joins an organization with one tap', (tester) async {
+    var joined = false;
+    var posts = 0;
+    final api = _Service();
+    final users = _Users();
+    final item = InboxInvitationDto(
+      kind: InboxInvitationDtoKindEnum.organization,
+      name: 'Studio',
+      invitationId: 'abc',
+      targetId: space,
+      inviterName: 'An',
+      expiresAt: DateTime.utc(2026, 12, 16),
+    );
+    when(() => users.getMyInboxInvitations()).thenAnswer((_) async => joined ? [] : [item]);
+    when(() => users.acceptInboxOrganizationInvitation('abc')).thenAnswer((_) async {
+      posts++;
+      joined = true;
+    });
+    when(() => api.usersApi).thenReturn(users);
+    await tester.pumpConsumerWidget(
+      const InvitationInboxPage(),
+      overrides: [apiServiceProvider.overrideWithValue(api), authProvider.overrideWith((_) => _Auth())],
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Studio'), findsOneWidget);
+    expect(posts, 0);
+    await tester.tap(find.widgetWithText(FilledButton, 'Join'));
+    await tester.pumpAndSettle();
+    expect(posts, 1);
+    expect(find.text('You have no pending invitations.'), findsOneWidget);
+  });
+
+  testWidgets('an older server still offers the invitation link entry', (tester) async {
+    final api = _Service();
+    final users = _Users();
+    when(() => users.getMyInboxInvitations()).thenAnswer((_) async => throw ApiException(404, 'Not found'));
+    when(() => api.usersApi).thenReturn(users);
+    await tester.pumpConsumerWidget(
+      const InvitationInboxPage(),
+      overrides: [apiServiceProvider.overrideWithValue(api), authProvider.overrideWith((_) => _Auth())],
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Open invitation link'), findsOneWidget);
+    expect(find.text('Open an invitation link to join on this server.'), findsOneWidget);
+  });
+
+  testWidgets('the photo switch enables and disables alerts independently of invitations', (tester) async {
+    const channel = MethodChannel('snphotos/ios_push');
+    var requested = 0;
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      expect(call.method, 'token');
+      expect(call.arguments, true);
+      requested++;
+      return 'ab' * 32;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final api = _Service();
+    final users = _Users();
+    var prefs = IosPushSettingsDto(available: true, photos: false, invitations: true);
+    registerFallbackValue(UpdateIosPushDto());
+    when(() => api.usersApi).thenReturn(users);
+    when(() => users.getIosPushSettings()).thenAnswer((_) async => prefs);
+    when(() => users.updateIosPushSettings(any())).thenAnswer((invocation) async {
+      final dto = invocation.positionalArguments.single as UpdateIosPushDto;
+      expect(dto.invitations.isPresent, false);
+      prefs = IosPushSettingsDto(available: true, invitations: true, photos: dto.photos.orElse(false)!);
+      return prefs;
+    });
+    await tester.pumpConsumerWidget(
+      const Scaffold(body: IosPushPreferences()),
+      overrides: [apiServiceProvider.overrideWithValue(api), authProvider.overrideWith((_) => _Auth())],
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('New photos in Spaces'));
+    await tester.pumpAndSettle();
+    expect(prefs.photos, true);
+    await tester.tap(find.text('New photos in Spaces'));
+    await tester.pumpAndSettle();
+    expect(prefs.photos, false);
+    expect(requested, 1);
   });
 
   test('recognizes each web route, bare organization codes, and mounted server paths', () {

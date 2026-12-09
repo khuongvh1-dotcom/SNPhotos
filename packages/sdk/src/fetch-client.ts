@@ -2503,6 +2503,32 @@ export type VideoFaceSightingSplitResponseDto = {
     /** The sightings the original face has left, as GET /faces/{id}/sightings lists them */
     sightings: VideoFaceSightingDto[];
 };
+export enum Kind {
+    Space = "space",
+    Organization = "organization"
+}
+export type InboxInvitationDto = {
+    expiresAt: string;
+    invitationId: string;
+    inviterName: string;
+    kind: Kind;
+    name: string;
+    targetId: string;
+};
+export type InboxSpaceAcceptDto = {
+    invitationId: string;
+};
+export type IosPushSettingsDto = {
+    available: boolean;
+    invitations: boolean;
+    photos: boolean;
+};
+export type UpdateIosPushDto = {
+    invitations?: boolean;
+    language?: string;
+    photos?: boolean;
+    token?: string;
+};
 export type QueueStatisticsDto = {
     /** Number of active jobs */
     active: number;
@@ -8289,6 +8315,52 @@ export function getFilteredMapMarkers({ albumId, aspectClasses, city, country, d
     }))}`, {
         ...opts
     }));
+}
+export function getMyInboxInvitations(opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: InboxInvitationDto[];
+    }>("/invitation-inbox", {
+        ...opts
+    }));
+}
+export function acceptInboxOrganizationInvitation({ id }: {
+    id: string;
+}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchText(`/invitation-inbox/organizations/${encodeURIComponent(id)}/accept`, {
+        ...opts,
+        method: "POST"
+    }));
+}
+export function acceptInboxSpaceInvitation({ id, inboxSpaceAcceptDto }: {
+    id: string;
+    inboxSpaceAcceptDto: InboxSpaceAcceptDto;
+}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchText(`/invitation-inbox/spaces/${encodeURIComponent(id)}/accept`, oazapfts.json({
+        ...opts,
+        method: "POST",
+        body: inboxSpaceAcceptDto
+    })));
+}
+export function getIosPushSettings(opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: IosPushSettingsDto;
+    }>("/ios-push", {
+        ...opts
+    }));
+}
+export function updateIosPushSettings({ updateIosPushDto }: {
+    updateIosPushDto: UpdateIosPushDto;
+}, opts?: Oazapfts.RequestOpts) {
+    return oazapfts.ok(oazapfts.fetchJson<{
+        status: 200;
+        data: IosPushSettingsDto;
+    }>("/ios-push", oazapfts.json({
+        ...opts,
+        method: "PUT",
+        body: updateIosPushDto
+    })));
 }
 /**
  * Retrieve queue counts and status

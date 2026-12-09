@@ -1,5 +1,6 @@
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter/widgets.dart' show ValueKey;
+import 'package:immich_mobile/gallery/invitations/invitation_inbox_page.dart';
 import 'package:immich_mobile/gallery/invitations/invitation_link.dart';
 import 'package:immich_mobile/gallery/invitations/receive_invitation_page.dart';
 import 'package:immich_mobile/gallery/motion/transitions.dart';
@@ -50,12 +51,18 @@ List<AutoRoute> galleryRoutes(AutoRouteGuard authGuard, AutoRouteGuard duplicate
   AutoRoute(page: SpaceDetailRoute.page, guards: [authGuard, duplicateGuard]),
   AutoRoute(page: SpaceMembersRoute.page, guards: [authGuard, duplicateGuard]),
   NamedRouteDef(
+    name: manualInvitationRouteName,
+    path: '/receive-invitation/link',
+    guards: [authGuard],
+    builder: (context, data) => const ReceiveInvitationPage(),
+  ),
+  NamedRouteDef(
     name: receiveInvitationRouteName,
     path: '/receive-invitation',
     guards: [authGuard],
     builder: (context, data) {
       final uri = data.argsAs<Uri?>(orElse: () => null);
-      return ReceiveInvitationPage(key: ValueKey(uri), uri: uri);
+      return uri == null ? const InvitationInboxPage() : ReceiveInvitationPage(key: ValueKey(uri), uri: uri);
     },
   ),
   AutoRoute(page: SpacePeopleRoute.page, guards: [authGuard, duplicateGuard]),

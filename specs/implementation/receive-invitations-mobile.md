@@ -1,6 +1,6 @@
 # Nhận lời mời trên Android và iOS
 
-Trong **Không gian → Mở lời mời**, dán liên kết nhận được qua email hoặc từ người mời. Màn hình cũng nhận mã tổ chức gồm 43 ký tự của các phiên bản trước. Android App Links và iOS Universal Links mở cùng màn hình khi hệ điều hành đã xác minh miền staging. Khi cần đăng nhập, app giữ lời mời mới nhất trong bộ nhớ và mở lại sau khi phiên đăng nhập sẵn sàng.
+Trong **Không gian → biểu tượng phong bì**, lời mời đích danh hiện thành thẻ. Chọn **Tham gia** để nhận lời mời, hoặc **Mở liên kết mời** để dán liên kết nhận được qua email hoặc từ người mời. Màn hình cũng nhận mã tổ chức gồm 43 ký tự của các phiên bản trước. Android App Links và iOS Universal Links mở cùng màn hình khi hệ điều hành đã xác minh miền staging. Khi cần đăng nhập, app giữ lời mời mới nhất trong bộ nhớ và mở lại sau khi phiên đăng nhập sẵn sàng.
 
 | Đường dẫn web | Hành vi trong app |
 | --- | --- |
@@ -24,4 +24,48 @@ Từ `mobile/`, chạy `flutter test --no-pub test/gallery/receive_invitation_te
 
 Đã chạy đạt 39/39 ca trong bốn bộ Flutter trên Windows, gồm bảy ca mới dành riêng cho lời mời. Phân tích tĩnh các tệp Flutter liên quan và kiểm tra khóa bản dịch đều đạt.
 
-Thay đổi không có migration. Khi cập nhật Gallery, đối chiếu điểm tiếp nhận URL của auto_route, cách dựng lại phiên đăng nhập, endpoint và SDK Dart. Khi thay chứng chỉ hoặc tên gói, cập nhật liên kết miền tương ứng.
+Luồng mở liên kết ở R12 dùng schema hiện có. Khi cập nhật Gallery, đối chiếu điểm tiếp nhận URL của auto_route, cách dựng lại phiên đăng nhập, endpoint và SDK Dart. Khi thay chứng chỉ hoặc tên gói, cập nhật liên kết miền tương ứng.
+
+## Hộp lời mời và thông báo đẩy trên iPhone
+
+Trong phong bì, mỗi lời mời đích danh hiển thị tên Không gian hoặc tổ chức, người mời, hạn nhận và nút **Tham gia**. Sau khi nhận lời mời Không gian, app mở Không gian đó. Với tổ chức, app báo đã tham gia và cập nhật danh sách. Kéo xuống để làm mới. Liên kết chung có thể chuyển tiếp vẫn mở qua mục **Mở liên kết mời**. Máy chủ R14 trở về trước dùng được mục này. Web và app cũ tiếp tục nhận lời mời bằng liên kết như trước.
+
+Hộp thư dùng địa chỉ email đã được xác minh. Máy chủ ghi nhận khi đăng nhập qua nhà cung cấp có xác nhận email, hoặc khi tài khoản nhận đúng một liên kết đích danh được gửi qua email. Tài khoản cũ có thể cần đăng nhập lại hoặc mở lời mời đầu tiên từ hộp thư. Việc cấp quyền vẫn qua các kiểm tra thành viên, vai trò, gói, hạn dùng và trạng thái của lời mời hiện có.
+
+Trên iPhone, vào **Cài đặt → Thông báo** để bật hoặc tắt riêng **Lời mời** và **Ảnh mới trong Không gian**. Mặc định cả hai tắt. Lần đầu bật, cho phép thông báo trong hộp thoại iOS. Lựa chọn áp dụng cho phiên đăng nhập trên máy này. Chạm thông báo lời mời để mở phong bì. Thông báo ảnh mở Không gian nếu có một nơi nhận ảnh mới, hoặc danh sách Không gian nếu có nhiều nơi.
+
+Máy chủ kiểm tra lời mời khoảng mỗi phút. Mỗi máy nhận tối đa một bản tổng hợp ảnh trong mỗi chu kỳ 15 phút. Máy chủ đếm ảnh người khác thêm trực tiếp vào Không gian hoặc tải vào album hiển thị trong dòng ảnh của Không gian. Một ảnh xuất hiện qua cả hai đường chỉ được đếm một lần trong cùng Không gian. Máy chủ kiểm tra lại tư cách thành viên, ảnh đã xóa và chế độ hiển thị trước khi gửi. Sau gián đoạn, máy chủ tìm sự kiện trong tối đa 24 giờ. Nội dung trên màn hình khóa chỉ có thông báo lời mời hoặc tổng số ảnh và số Không gian.
+
+### Cấu hình bản staging
+
+1. Trong Apple Developer, bật **Push Notifications** cho App ID `staging.com.songngocict.snphotos`. Tạo lại profile Ad Hoc của Runner với capability mới và iPhone thử, rồi cập nhật profile trong **Codemagic → Team settings → Code signing identities**. Workflow `ios-staging-codemagic` kiểm tra entitlement `aps-environment=production` của Runner sau khi xuất IPA. [Đăng ký app với APNs](https://developer.apple.com/documentation/usernotifications/registering-your-app-with-apns)
+2. Tạo hoặc dùng khóa APNs được phép gửi cho App ID này. Gắn tệp `.p8` chỉ đọc vào container dịch vụ, rồi đặt các biến dưới đây cho cả API và microservices. Bản Ad Hoc và TestFlight dùng môi trường production của APNs. [Xác thực máy chủ với APNs](https://developer.apple.com/documentation/usernotifications/establishing-a-token-based-connection-to-apns)
+
+   ```dotenv
+   SNPHOTOS_APNS_KEY_FILE=/run/secrets/snphotos-apns.p8
+   SNPHOTOS_APNS_KEY_ID=<Apple Key ID>
+   SNPHOTOS_APNS_TEAM_ID=<Apple Team ID>
+   SNPHOTOS_APNS_TOPIC=staging.com.songngocict.snphotos
+   SNPHOTOS_APNS_SANDBOX=false
+   ```
+
+3. Tải mã nguồn R14 và kiểm tra SHA-256 của **tệp nén** là `db6552ecc431095ce4acb0fb1105c0f85abeea61c5e8bc46c71d90d23da3f33c`. Giải nén, vào thư mục gốc của R14 và áp dụng bản vá máy chủ từ nhánh iOS. Mã nguồn máy chủ của staging được phát hành theo từng gói R14. Nhánh iOS mang bản vá để build đúng phiên bản đang chạy. [Mã nguồn R14](https://staging.snphotos.songngocict.com/source/snphotos-stage-snmark-20261209-r14.tar.gz) · [Bản vá máy chủ](../../deployment/staging/ios-notifications-r14.patch)
+
+   ```sh
+   git apply --check /path/to/ios-notifications-r14.patch
+   git apply /path/to/ios-notifications-r14.patch
+   cd server
+   pnpm exec nest build
+   node bin/sync-gallery-migrations.mjs
+   ```
+
+4. Đóng gói và triển khai API cùng microservices từ đầu ra mới, bao gồm migration `1802900000000-InvitationInboxIdentity`. Sử dụng quy trình triển khai của staging và giữ gói mã nguồn tương ứng với image mới. Máy chủ cần kết nối HTTPS ra APNs. Chạy workflow Codemagic từ nhánh iOS và cài IPA Ad Hoc lên thiết bị đã đăng ký.
+5. Trên iPhone của người nhận, đăng nhập, bật hai công tắc và khóa máy. Dùng tài khoản khác gửi lời mời đích danh. Chạm thông báo, mở phong bì và chọn **Tham gia**. Sau đó thêm một nhóm ảnh vào Không gian, đợi một chu kỳ tổng hợp và thử lại sau khi tắt **Ảnh mới trong Không gian**.
+
+### Mã nguồn và kiểm chứng
+
+Phần Flutter nằm trong `mobile/lib/gallery/invitations/`. Trang Không gian, khung điều hướng và trang cài đặt thông báo là các điểm tích hợp với Gallery. Trong iOS, `Runner/AppDelegate.swift` chuyển token và thao tác chạm sang Flutter, còn Runner giữ entitlement APNs. Các đường dẫn mới là `GET /api/invitation-inbox`, hai thao tác nhận lời mời và `GET/PUT /api/ios-push`. Định nghĩa OpenAPI đi cùng nhánh để Codemagic sinh đúng SDK Dart.
+
+Migration tạo bảng chứng thực email, bảng đăng ký push gắn với phiên và chỉ mục theo thời điểm thêm ảnh. Khi xóa phiên đăng nhập, bản ghi thiết bị được xóa theo. Khi hạ migration, dữ liệu được lưu để khôi phục các phiên và địa chỉ còn hợp lệ khi nâng cấp lại. Script chuyển về Immich xóa dữ liệu riêng của fork. Khi cập nhật upstream, đối chiếu callback OAuth, luồng ghi ảnh vào Không gian, cách hủy phiên và chữ ký delegate iOS.
+
+Đã build Nest từ mã nguồn R14 sau khi áp dụng bản vá. Ba bộ kiểm thử PostgreSQL chạy 13 ca, gồm tổng hợp ảnh trong album và Không gian, tính một lần cho ảnh trùng, thành viên đã rời, thiết bị mất hiệu lực, đổi tài khoản, gửi lại và tắt thông báo. Bốn bộ Flutter chạy 31 ca. Phân tích tĩnh Dart và kiểm tra cú pháp Swift đều đạt. Bộ kiểm tra mở rộng trên Windows còn ba ca ảnh đại diện OAuth so sánh đường dẫn POSIX với đường dẫn Windows. Việc ký IPA và nhận thông báo qua APNs trên iPhone cần thực hiện khi triển khai staging.

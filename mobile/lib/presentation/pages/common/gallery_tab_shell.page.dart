@@ -7,6 +7,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:immich_mobile/extensions/build_context_extensions.dart';
 import 'package:immich_mobile/gallery/dock/gallery_dock_fold.dart';
 import 'package:immich_mobile/gallery/invitations/invitation_link.dart';
+import 'package:immich_mobile/gallery/invitations/ios_push.dart';
 import 'package:immich_mobile/gallery/motion/motion_host.dart';
 import 'package:immich_mobile/gallery/motion/transitions.dart';
 import 'package:immich_mobile/presentation/widgets/gallery_nav/gallery_bottom_nav.widget.dart';
@@ -149,27 +150,29 @@ class _GalleryTabShellPageState extends ConsumerState<GalleryTabShellPage> {
           tabsRouter.addListener(_syncTab);
           WidgetsBinding.instance.addPostFrameCallback((_) => _syncTab());
         }
-        return PopScope(
-          canPop: tabsRouter.activeIndex == 0,
-          onPopInvokedWithResult: (didPop, _) {
-            if (!didPop) {
-              tabsRouter.setActiveIndex(0);
-            }
-          },
-          child: Scaffold(
-            resizeToAvoidBottomInset: false,
-            extendBody: true,
-            body: isLandscape
-                ? Row(
-                    children: [
-                      GalleryBottomNav(tabsRouter: tabsRouter),
-                      const VerticalDivider(),
-                      Expanded(child: child),
-                    ],
-                  )
-                // The active tab's scrolling folds and unfolds the dock.
-                : GalleryDockScrollListener(child: child),
-            bottomNavigationBar: isLandscape ? null : GalleryBottomNav(tabsRouter: tabsRouter),
+        return IosPushHost(
+          child: PopScope(
+            canPop: tabsRouter.activeIndex == 0,
+            onPopInvokedWithResult: (didPop, _) {
+              if (!didPop) {
+                tabsRouter.setActiveIndex(0);
+              }
+            },
+            child: Scaffold(
+              resizeToAvoidBottomInset: false,
+              extendBody: true,
+              body: isLandscape
+                  ? Row(
+                      children: [
+                        GalleryBottomNav(tabsRouter: tabsRouter),
+                        const VerticalDivider(),
+                        Expanded(child: child),
+                      ],
+                    )
+                  // The active tab's scrolling folds and unfolds the dock.
+                  : GalleryDockScrollListener(child: child),
+              bottomNavigationBar: isLandscape ? null : GalleryBottomNav(tabsRouter: tabsRouter),
+            ),
           ),
         );
       },
